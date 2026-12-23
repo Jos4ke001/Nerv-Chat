@@ -28,6 +28,7 @@ import {
   Plus,
   Settings,
   Trash2,
+  Volume2,
   X,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -41,6 +42,7 @@ import {
 import { Avatar } from "./Avatar";
 import { CreateChannelModal } from "./CreateChannelModal";
 import { ProfileModal } from "./ProfileModal";
+import { VoiceRoom } from "./VoiceRoom";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -86,6 +88,9 @@ export function ChatWorkspace({
   const [profiles, setProfiles] = useState<Profile[]>([initialProfile]);
   const [channels, setChannels] = useState<Channel[]>([]);
   const [activeChannelId, setActiveChannelId] = useState<string | null>(null);
+  const [activeVoiceChannelId, setActiveVoiceChannelId] = useState<
+    string | null
+  >(null);
   const [messagesByChannel, setMessagesByChannel] = useState<
     Record<string, ChatMessage[]>
   >({});
@@ -226,9 +231,10 @@ export function ChatWorkspace({
       } else if (channelsRes.data) {
         const list = channelsRes.data as Channel[];
         setChannels(list);
-        if (list.length > 0) {
-          const general = list.find((c) => c.name === "general");
-          setActiveChannelId((prev) => prev ?? (general ?? list[0]).id);
+        const textChannels = list.filter((c) => c.type !== "voice");
+        if (textChannels.length > 0) {
+          const general = textChannels.find((c) => c.name === "general");
+          setActiveChannelId((prev) => prev ?? (general ?? textChannels[0]).id);
         }
       }
 
@@ -419,10 +425,14 @@ export function ChatWorkspace({
           setChannels((prev) => {
             const next = prev.filter((c) => c.id !== deletedId);
             if (activeChannelIdRef.current === deletedId) {
-              setActiveChannelId(next[0]?.id ?? null);
+              const nextText = next.find((c) => c.type !== "voice");
+              setActiveChannelId(nextText?.id ?? null);
             }
             return next;
           });
+          setActiveVoiceChannelId((prev) =>
+            prev === deletedId ? null : prev
+          );
         }
       )
       .on(
@@ -647,6 +657,7 @@ export function ChatWorkspace({
     name: string;
     topic: string;
     category: string;
+    type: "text" | "voice";
   }): Promise<string | null> => {
     const { data, error } = await supabase
       .from("channels")
@@ -654,6 +665,7 @@ export function ChatWorkspace({
         name: input.name,
         topic: input.topic || null,
         category: input.category,
+        type: input.type,
         created_by: profile.id,
       })
       .select()
@@ -670,9 +682,15 @@ export function ChatWorkspace({
       setChannels((prev) =>
         prev.some((c) => c.id === created.id) ? prev : [...prev, created]
       );
-      setActiveChannelId(created.id);
+      if (created.type !== "voice") {
+        setActiveChannelId(created.id);
+      }
       setMobileSidebarOpen(false);
-      showToast(`Created #${created.name}`);
+      showToast(
+        created.type === "voice"
+          ? `Created ${created.name} (voice)`
+          : `Created #${created.name}`
+      );
     }
 
     return null;
@@ -729,6 +747,11 @@ export function ChatWorkspace({
     [channels, activeChannelId]
   );
 
+  const activeVoiceChannel = useMemo(
+    () => channels.find((c) => c.id === activeVoiceChannelId) ?? null,
+    [channels, activeVoiceChannelId]
+  );
+
   // Member lists split by online status
   const { onlineMembers, offlineMembers } = useMemo(() => {
     const map = new Map<string, Profile>();
@@ -777,6 +800,12 @@ export function ChatWorkspace({
     setActiveChannelId(id);
     setMobileSidebarOpen(false);
     setTimeout(() => composerRef.current?.focus(), 60);
+  };
+
+  // Joining a voice channel never changes the active text channel
+  const handleJoinVoiceChannel = (id: string) => {
+    setActiveVoiceChannelId(id);
+    setMobileSidebarOpen(false);
   };
 
   const sidebarContent = (
@@ -882,26 +911,38 @@ export function ChatWorkspace({
                     {!collapsed && (
                       <div className="space-y-0.5">
                         {list.map((ch) => {
-                          const isActive = ch.id === activeChannelId;
-                          const hasUnread = unreadChannels.has(ch.id);
+                          const isVoice = ch.type === "voice";
+                          const isActive = isVoice
+                            ? ch.id === activeVoiceChannelId
+                            : ch.id === activeChannelId;
+                          const hasUnread = !isVoice && unreadChannels.has(ch.id);
+                          const ChannelIcon = isVoice ? Volume2 : Hash;
                           return (
                             <button
                               key={ch.id}
                               type="button"
-                              onClick={() => handleSelectChannel(ch.id)}
+                              onClick={() =>
+                                isVoice
+                                  ? handleJoinVoiceChannel(ch.id)
+                                  : handleSelectChannel(ch.id)
+                              }
                               className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm transition ${
                                 isActive
-                                  ? "bg-[#0A84FF]/18 font-semibold text-[#F5F5F7] ring-1 ring-[#0A84FF]/30"
+                                  ? isVoice
+                                    ? "bg-[#30D158]/15 font-semibold text-[#F5F5F7] ring-1 ring-[#30D158]/35"
+                                    : "bg-[#0A84FF]/18 font-semibold text-[#F5F5F7] ring-1 ring-[#0A84FF]/30"
                                   : hasUnread
                                     ? "font-semibold text-[#F5F5F7] hover:bg-white/[0.06]"
                                     : "text-[#AEAEB2] hover:bg-white/[0.05] hover:text-[#F5F5F7]"
                               }`}
                             >
                               <span className="flex min-w-0 items-center gap-2">
-                                <Hash
+                                <ChannelIcon
                                   className={`h-4 w-4 shrink-0 ${
                                     isActive
-                                      ? "text-[#0A84FF]"
+                                      ? isVoice
+                                        ? "text-[#30D158]"
+                                        : "text-[#0A84FF]"
                                       : "text-[#636366]"
                                   }`}
                                 />
@@ -1006,7 +1047,11 @@ export function ChatWorkspace({
       )}
 
       {/* User Footer */}
-      <div className="safe-bottom flex h-14 shrink-0 items-center justify-between gap-2 border-t border-white/[0.06] bg-[#111113]/80 px-3">
+      <div
+        className={`safe-bottom flex h-14 shrink-0 items-center justify-between gap-2 border-t border-white/[0.06] bg-[#111113]/80 px-3 ${
+          activeVoiceChannel ? "md:mb-14" : ""
+        }`}
+      >
         <button
           type="button"
           onClick={() => setShowProfileModal(true)}
@@ -1446,7 +1491,11 @@ export function ChatWorkspace({
         )}
 
         {/* Floating Rounded Pill Input Bar */}
-        <div className="safe-bottom pointer-events-none absolute bottom-0 left-0 right-0 z-20 bg-gradient-to-t from-[#0D0D0F] via-[#0D0D0F]/85 to-transparent px-3 pb-3 pt-4 sm:px-6 sm:pb-5">
+        <div
+          className={`safe-bottom pointer-events-none absolute bottom-0 left-0 right-0 z-20 bg-gradient-to-t from-[#0D0D0F] via-[#0D0D0F]/85 to-transparent px-3 pt-4 sm:px-6 ${
+            activeVoiceChannel ? "pb-16 sm:pb-16" : "pb-3 sm:pb-5"
+          }`}
+        >
           <div className="pointer-events-auto mx-auto w-full max-w-3xl">
             {/* Typing indicator */}
             {typingNames.length > 0 && (
@@ -1514,6 +1563,16 @@ export function ChatWorkspace({
           </div>
         </div>
       </main>
+
+      {/* Voice bar — stays mounted while switching text channels */}
+      {activeVoiceChannel && (
+        <VoiceRoom
+          key={activeVoiceChannel.id}
+          channelId={activeVoiceChannel.id}
+          channelName={activeVoiceChannel.name}
+          onLeave={() => setActiveVoiceChannelId(null)}
+        />
+      )}
 
       {/* Modals */}
       {showCreateChannel !== null && (

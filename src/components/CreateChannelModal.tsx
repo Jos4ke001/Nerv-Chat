@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Hash, Loader2, X } from "lucide-react";
+import { Hash, Loader2, Volume2, X } from "lucide-react";
 import { slugifyChannelName } from "@/lib/utils";
 
 interface CreateChannelModalProps {
@@ -12,6 +12,7 @@ interface CreateChannelModalProps {
     name: string;
     topic: string;
     category: string;
+    type: "text" | "voice";
   }) => Promise<string | null>;
 }
 
@@ -24,6 +25,7 @@ export function CreateChannelModal({
   const [name, setName] = useState("");
   const [topic, setTopic] = useState("");
   const [category, setCategory] = useState(defaultCategory || "HANGOUT");
+  const [channelType, setChannelType] = useState<"text" | "voice">("text");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -46,6 +48,7 @@ export function CreateChannelModal({
       name: slug,
       topic: topic.trim(),
       category: category.trim().toUpperCase() || "HANGOUT",
+      type: channelType,
     });
     setSubmitting(false);
 
@@ -105,9 +108,47 @@ export function CreateChannelModal({
             {name && (
               <p className="mt-1 text-[11px] text-[#8E8E93]">
                 Will be created as{" "}
-                <span className="font-mono text-[#E5E5EA]">#{slug || "..."}</span>
+                <span className="font-mono text-[#E5E5EA]">
+                  {channelType === "text"
+                    ? `#${slug || "..."}`
+                    : `${slug || "..."} (voice)`}
+                </span>
               </p>
             )}
+          </div>
+
+          <div>
+            <span className="mb-1.5 block text-xs font-medium text-[#AEAEB2]">
+              Room Type
+            </span>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setChannelType("text")}
+                aria-pressed={channelType === "text"}
+                className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm transition ${
+                  channelType === "text"
+                    ? "border-[#0A84FF]/60 bg-[#0A84FF]/15 font-medium text-[#F5F5F7]"
+                    : "border-white/[0.08] bg-[#0D0D0F] text-[#8E8E93] hover:text-[#F5F5F7]"
+                }`}
+              >
+                <Hash className="h-4 w-4" />
+                Text
+              </button>
+              <button
+                type="button"
+                onClick={() => setChannelType("voice")}
+                aria-pressed={channelType === "voice"}
+                className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm transition ${
+                  channelType === "voice"
+                    ? "border-[#30D158]/60 bg-[#30D158]/15 font-medium text-[#F5F5F7]"
+                    : "border-white/[0.08] bg-[#0D0D0F] text-[#8E8E93] hover:text-[#F5F5F7]"
+                }`}
+              >
+                <Volume2 className="h-4 w-4" />
+                Voice
+              </button>
+            </div>
           </div>
 
           <div>
