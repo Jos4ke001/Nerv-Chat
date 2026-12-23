@@ -1,0 +1,34 @@
+export interface Profile {
+  id: string;
+  username: string;
+  display_name: string | null;
+  avatar_color: string;
+  created_at: string;
+}
+
+export interface Channel {
+  id: string;
+  name: string;
+  topic: string | null;
+  category: string;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  channel_id: string;
+  user_id: string;
+  content: string;
+  created_at: string;
+  updated_at: string | null;
+  profile?: Profile | null;
+}
+
+export interface PresenceMember {
+  user_id: string;
+  username: string;
+  display_name: string;
+  avatar_color: string;
+  online_at: string;
+}

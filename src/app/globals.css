@@ -1,0 +1,84 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #000000;
+  --bg-chat: #0d0d0f;
+  --bg-sidebar: #161618;
+  --bg-bubble-received: #262629;
+  --bg-input: #1c1c1e;
+  --bg-hover: rgba(255, 255, 255, 0.06);
+  --bg-active: rgba(10, 132, 255, 0.16);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --text-primary: #f5f5f7;
+  --text-body: #e5e5ea;
+  --text-muted: #8e8e93;
+  --accent: #0a84ff;
+  --accent-deep: #0066cc;
+  --online: #30d158;
+  --warning: #ffd60a;
+  --danger: #ff453a;
+}
+
+@theme inline {
+  --color-canvas: var(--bg-canvas);
+  --color-chat: var(--bg-chat);
+  --color-sidebar: var(--bg-sidebar);
+  --color-input: var(--bg-input);
+  --color-accent: var(--accent);
+  --color-online: var(--online);
+  --color-danger: var(--danger);
+  --font-sans: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+}
+
+html,
+body {
+  height: 100%;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Minimal Apple-style dark scrollbars */
+.nerv-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+}
+
+.nerv-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.nerv-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.nerv-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.14);
+  border-radius: 9999px;
+}
+
+.nerv-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.24);
+}
+
+.nerv-scroll-thin::-webkit-scrollbar {
+  width: 4px;
+}
+
+.nerv-scroll-thin::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.12);
+  border-radius: 9999px;
+}
+
+/* Mobile PWA safe areas */
+.safe-top {
+  padding-top: env(safe-area-inset-top);
+}
+
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}

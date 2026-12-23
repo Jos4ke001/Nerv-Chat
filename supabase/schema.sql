@@ -1,0 +1,215 @@
+-- ============================================================
+-- Hearth Friend Group Chat — Supabase Database Setup
+-- Paste this entire file into Supabase Dashboard -> SQL Editor
+-- and click "Run". Safe to re-run (idempotent).
+-- ============================================================
+
+-- 1. Profiles table (linked 1-to-1 with auth.users)
+create table if not exists public.profiles (
+  id uuid primary key references auth.users (id) on delete cascade,
+  username text not null unique,
+  display_name text,
+  avatar_color text not null default '#5865F2',
+  created_at timestamptz not null default now()
+);
+
+-- 2. Text channels table
+create table if not exists public.channels (
+  id uuid primary key default gen_random_uuid(),
+  name text not null unique check (name ~ '^[a-z0-9][a-z0-9-]{0,31}$'),
+  topic text,
+  category text not null default 'HANGOUT',
+  created_by uuid references public.profiles (id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+-- 3. Messages table
+create table if not exists public.messages (
+  id uuid primary key default gen_random_uuid(),
+  channel_id uuid not null references public.channels (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  content text not null check (char_length(btrim(content)) > 0 and char_length(content) <= 2000),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz
+);
+
+create index if not exists channels_created_by_idx
+  on public.channels (created_by);
+
+create index if not exists messages_channel_created_at_idx
+  on public.messages (channel_id, created_at desc);
+
+create index if not exists messages_user_id_idx
+  on public.messages (user_id);
+
+-- 4. Enable Row Level Security (RLS)
+alter table public.profiles enable row level security;
+alter table public.channels enable row level security;
+alter table public.messages enable row level security;
+
+-- Profiles policies
+drop policy if exists "Authenticated users can view profiles" on public.profiles;
+create policy "Authenticated users can view profiles"
+  on public.profiles for select
+  to authenticated
+  using (true);
+
+drop policy if exists "Users can insert own profile" on public.profiles;
+create policy "Users can insert own profile"
+  on public.profiles for insert
+  to authenticated
+  with check ((select auth.uid()) = id);
+
+drop policy if exists "Users can update own profile" on public.profiles;
+create policy "Users can update own profile"
+  on public.profiles for update
+  to authenticated
+  using ((select auth.uid()) = id)
+  with check ((select auth.uid()) = id);
+
+-- Channels policies
+drop policy if exists "Authenticated users can view channels" on public.channels;
+create policy "Authenticated users can view channels"
+  on public.channels for select
+  to authenticated
+  using (true);
+
+drop policy if exists "Authenticated users can create channels" on public.channels;
+create policy "Authenticated users can create channels"
+  on public.channels for insert
+  to authenticated
+  with check ((select auth.uid()) = created_by);
+
+drop policy if exists "Channel creator can delete custom channels" on public.channels;
+create policy "Channel creator can delete custom channels"
+  on public.channels for delete
+  to authenticated
+  using ((select auth.uid()) = created_by and name <> 'general');
+
+-- Messages policies
+drop policy if exists "Authenticated users can view messages" on public.messages;
+create policy "Authenticated users can view messages"
+  on public.messages for select
+  to authenticated
+  using (true);
+
+drop policy if exists "Authenticated users can send messages" on public.messages;
+create policy "Authenticated users can send messages"
+  on public.messages for insert
+  to authenticated
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "Users can edit own messages" on public.messages;
+create policy "Users can edit own messages"
+  on public.messages for update
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "Users can delete own messages" on public.messages;
+create policy "Users can delete own messages"
+  on public.messages for delete
+  to authenticated
+  using ((select auth.uid()) = user_id);
+
+-- 5. Automatically create a profile when someone signs up
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  raw_username text;
+  clean_username text;
+  final_username text;
+  chosen_color text;
+begin
+  raw_username := coalesce(
+    new.raw_user_meta_data ->> 'username',
+    split_part(new.email, '@', 1),
+    'friend'
+  );
+
+  clean_username := lower(regexp_replace(raw_username, '[^a-zA-Z0-9_-]', '', 'g'));
+  if clean_username = '' then
+    clean_username := 'friend';
+  end if;
+
+  final_username := left(clean_username, 24);
+
+  -- Append short id suffix if username is already taken
+  if exists (select 1 from public.profiles where username = final_username) then
+    final_username := left(clean_username, 19) || '-' || left(new.id::text, 4);
+  end if;
+
+  chosen_color := coalesce(
+    nullif(new.raw_user_meta_data ->> 'avatar_color', ''),
+    (array['#5865F2', '#57F287', '#FEE75C', '#EB459E', '#3BA55D', '#FAA61A', '#1ABC9C', '#9B59B6'])
+      [1 + floor(random() * 8)::int]
+  );
+
+  insert into public.profiles (id, username, display_name, avatar_color)
+  values (
+    new.id,
+    final_username,
+    coalesce(nullif(btrim(new.raw_user_meta_data ->> 'display_name'), ''), raw_username),
+    chosen_color
+  )
+  on conflict (id) do nothing;
+
+  return new;
+end;
+$$;
+
+-- Lock down trigger function so it cannot be called directly via the Data API
+revoke execute on function public.handle_new_user() from public, anon, authenticated;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute procedure public.handle_new_user();
+
+-- 6. Seed starter friend group channels
+insert into public.channels (name, topic, category)
+values
+  ('general', 'Main hangout — say hi and drop whatever is on your mind.', 'HANGOUT'),
+  ('random', 'Shower thoughts, links, chaos, and late-night tangents.', 'HANGOUT'),
+  ('gaming', 'Squad up, clip highlights, and game night planning.', 'INTERESTS'),
+  ('music', 'Share tracks, playlists, and what is on repeat today.', 'INTERESTS'),
+  ('media', 'Movies, shows, memes, and screenshots.', 'INTERESTS')
+on conflict (name) do nothing;
+
+-- 7. Enable Supabase Realtime for live chat & channel list updates
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'messages'
+  ) then
+    alter publication supabase_realtime add table public.messages;
+  end if;
+
+  if not exists (
+    select 1
+    from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'channels'
+  ) then
+    alter publication supabase_realtime add table public.channels;
+  end if;
+
+  if not exists (
+    select 1
+    from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'profiles'
+  ) then
+    alter publication supabase_realtime add table public.profiles;
+  end if;
+end $$;
