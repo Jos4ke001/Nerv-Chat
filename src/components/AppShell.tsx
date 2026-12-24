@@ -134,13 +134,13 @@ export function AppShell() {
 
   if (booting) {
     return (
-      <div className="flex h-dvh w-full flex-col items-center justify-center bg-[#000000] text-[#F5F5F7]">
-        <div className="mb-3 flex h-14 w-14 animate-pulse items-center justify-center rounded-2xl bg-gradient-to-b from-[#0A84FF] to-[#0066CC] shadow-lg shadow-[#0A84FF]/25">
+      <div className="flex h-dvh w-full flex-col items-center justify-center bg-canvas text-primary">
+        <div className="mb-3 flex h-14 w-14 animate-pulse items-center justify-center rounded-2xl bg-accent shadow-lg shadow-accent/25 dark:bg-gradient-to-b dark:from-accent dark:to-accent-deep">
           <span className="font-mono text-sm font-bold tracking-tight text-white">
             [N]
           </span>
         </div>
-        <p className="text-xs font-medium uppercase tracking-widest text-[#8E8E93]">
+        <p className="text-xs font-medium uppercase tracking-widest text-muted">
           Loading [NERV]
         </p>
       </div>
@@ -149,24 +149,24 @@ export function AppShell() {
 
   if (fatalError) {
     return (
-      <main className="flex h-dvh w-full items-center justify-center bg-[#000000] p-4">
-        <div className="w-full max-w-md rounded-2xl border border-[#FF453A]/30 bg-[#161618] p-6 text-center shadow-xl">
-          <h1 className="text-lg font-bold text-[#F5F5F7]">
+      <main className="flex h-dvh w-full items-center justify-center bg-canvas p-4">
+        <div className="w-full max-w-md rounded-2xl border border-danger/30 bg-panel p-6 text-center shadow-panel">
+          <h1 className="text-lg font-bold text-primary">
             Database setup needed
           </h1>
-          <p className="mt-2 text-sm text-[#AEAEB2]">{fatalError}</p>
+          <p className="mt-2 text-sm text-secondary">{fatalError}</p>
           <div className="mt-5 flex justify-center gap-2">
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="rounded-full bg-[#0A84FF] px-5 py-2 text-sm font-medium text-white hover:bg-[#0071E3]"
+              className="rounded-full bg-accent px-5 py-2 text-sm font-medium text-white hover:bg-accent-deep"
             >
               Retry
             </button>
             <button
               type="button"
               onClick={handleSignOut}
-              className="rounded-full bg-[#262629] px-5 py-2 text-sm font-medium text-[#E5E5EA] hover:bg-[#323236]"
+              className="rounded-full bg-bubble-in px-5 py-2 text-sm font-medium text-body hover:bg-hover-strong"
             >
               Log Out
             </button>

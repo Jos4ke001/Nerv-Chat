@@ -64,6 +64,7 @@ import { CreateChannelModal } from "./CreateChannelModal";
 import { RoomInfoSheet } from "./RoomInfoSheet";
 import { MemberProfileCard } from "./MemberProfileCard";
 import { ProfileModal } from "./ProfileModal";
+import { ThemeToggle } from "./ThemeToggle";
 import { VoiceRoom } from "./VoiceRoom";
 
 interface BeforeInstallPromptEvent extends Event {
@@ -1356,9 +1357,9 @@ export function ChatWorkspace({
               e.preventDefault();
               void handleSaveChannelRename(ch);
             }}
-            className="flex items-center gap-1 rounded-xl border border-[#0A84FF]/60 bg-[#0D0D0F] px-2.5 py-1.5"
+            className="flex items-center gap-1 rounded-xl border border-accent/60 bg-chat px-2.5 py-1.5"
           >
-            <ChannelIcon className="h-4 w-4 shrink-0 text-[#0A84FF]" />
+            <ChannelIcon className="h-4 w-4 shrink-0 text-accent" />
             <input
               type="text"
               autoFocus
@@ -1372,14 +1373,14 @@ export function ChatWorkspace({
                   setRenamingChannelId(null);
                 }
               }}
-              className="min-w-0 flex-1 bg-transparent text-sm text-[#F5F5F7] outline-none"
+              className="min-w-0 flex-1 bg-transparent text-sm text-primary outline-none"
             />
             <button
               type="submit"
               disabled={savingChannelRename}
               title="Save name"
               aria-label="Save room name"
-              className="rounded-full p-1 text-[#30D158] transition hover:bg-white/[0.08]"
+              className="rounded-full p-1 text-online transition hover:bg-hover-strong"
             >
               {savingChannelRename ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1392,7 +1393,7 @@ export function ChatWorkspace({
               onClick={() => setRenamingChannelId(null)}
               title="Cancel rename"
               aria-label="Cancel rename"
-              className="rounded-full p-1 text-[#8E8E93] transition hover:bg-white/[0.08] hover:text-[#F5F5F7]"
+              className="rounded-full p-1 text-muted transition hover:bg-hover-strong hover:text-primary"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -1402,11 +1403,11 @@ export function ChatWorkspace({
             className={`group flex w-full items-center justify-between gap-1 rounded-xl pr-1.5 transition ${
               isActive
                 ? isVoice
-                  ? "bg-[#30D158]/15 font-semibold text-[#F5F5F7] ring-1 ring-[#30D158]/35"
-                  : "bg-[#0A84FF]/18 font-semibold text-[#F5F5F7] ring-1 ring-[#0A84FF]/30"
+                  ? "bg-voice-active font-semibold text-primary ring-1 ring-online/35"
+                  : "bg-active font-semibold text-primary ring-1 ring-accent/30"
                 : hasUnread
-                  ? "font-semibold text-[#F5F5F7] hover:bg-white/[0.06]"
-                  : "text-[#AEAEB2] hover:bg-white/[0.05] hover:text-[#F5F5F7]"
+                  ? "font-semibold text-primary hover:bg-hover"
+                  : "text-secondary hover:bg-hover hover:text-primary"
             }`}
           >
             <button
@@ -1422,9 +1423,9 @@ export function ChatWorkspace({
                 className={`h-4 w-4 shrink-0 ${
                   isActive
                     ? isVoice
-                      ? "text-[#30D158]"
-                      : "text-[#0A84FF]"
-                    : "text-[#636366]"
+                      ? "text-online"
+                      : "text-accent"
+                    : "text-faint"
                 }`}
               />
               <span className="truncate">{ch.name}</span>
@@ -1442,7 +1443,7 @@ export function ChatWorkspace({
                     }}
                     title="Rename room"
                     aria-label={`Rename ${ch.name}`}
-                    className="rounded-full p-1 text-[#8E8E93] transition hover:bg-white/[0.1] hover:text-[#F5F5F7]"
+                    className="rounded-full p-1 text-muted transition hover:bg-hover-strong hover:text-primary"
                   >
                     <Pencil className="h-3 w-3" />
                   </button>
@@ -1454,17 +1455,17 @@ export function ChatWorkspace({
                     }}
                     title="Delete room"
                     aria-label={`Delete ${ch.name}`}
-                    className="rounded-full p-1 text-[#8E8E93] transition hover:bg-[#FF453A]/20 hover:text-[#FF8A82]"
+                    className="rounded-full p-1 text-muted transition hover:bg-danger/20 hover:text-danger-text"
                   >
                     <Trash2 className="h-3 w-3" />
                   </button>
                 </div>
               )}
               {hasUnread && !isActive && (
-                <span className="mr-1.5 h-2 w-2 shrink-0 rounded-full bg-[#0A84FF]" />
+                <span className="mr-1.5 h-2 w-2 shrink-0 rounded-full bg-accent" />
               )}
               {isVoice && voiceParticipants.length > 0 && (
-                <span className="mr-1 shrink-0 rounded-full bg-[#30D158]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#30D158]">
+                <span className="mr-1 shrink-0 rounded-full bg-voice-active px-1.5 py-0.5 text-[10px] font-semibold text-online">
                   {voiceParticipants.length}
                 </span>
               )}
@@ -1473,7 +1474,7 @@ export function ChatWorkspace({
         )}
 
         {isVoice && voiceParticipants.length > 0 && (
-          <div className="ml-5 mt-1 space-y-1 border-l border-white/[0.08] pl-2.5">
+          <div className="ml-5 mt-1 space-y-1 border-l border-subtle pl-2.5">
             {voiceParticipants.map((member) => {
               const memberProfile = profileMap.get(member.user_id);
               const memberName = memberProfile
@@ -1486,7 +1487,7 @@ export function ChatWorkspace({
               return (
                 <div
                   key={member.user_id}
-                  className="flex items-center gap-2 rounded-lg px-1.5 py-0.5 text-xs text-[#AEAEB2]"
+                  className="flex items-center gap-2 rounded-lg px-1.5 py-0.5 text-xs text-secondary"
                 >
                   <Avatar
                     name={memberName}
@@ -1497,7 +1498,7 @@ export function ChatWorkspace({
                   <span className="truncate">
                     {memberName}
                     {member.user_id === profile.id && (
-                      <span className="ml-1 text-[10px] text-[#636366]">
+                      <span className="ml-1 text-[10px] text-faint">
                         (you)
                       </span>
                     )}
@@ -1525,10 +1526,10 @@ export function ChatWorkspace({
           isMenuOpen ? "z-50" : ""
         } ${
           isOnline
-            ? "hover:bg-white/[0.05]"
+            ? "hover:bg-hover"
             : isMenuOpen
-              ? "bg-white/[0.04] opacity-100"
-              : "opacity-55 hover:bg-white/[0.04] hover:opacity-80"
+              ? "bg-hover opacity-100"
+              : "opacity-55 hover:bg-hover hover:opacity-80"
         }`}
       >
         <button
@@ -1544,17 +1545,17 @@ export function ChatWorkspace({
             size="sm"
             online={isOnline}
             showStatus
-            ringColor="#161618"
+            ringColor="var(--bg-sidebar)"
           />
           <div className="min-w-0 leading-tight">
             <p
               className={`truncate text-[13px] font-medium ${
-                isOnline ? "text-[#F5F5F7]" : "text-[#E5E5EA]"
+                isOnline ? "text-primary" : "text-body"
               }`}
             >
               {displayName}
               {isSelf && (
-                <span className="ml-1 text-[11px] font-normal text-[#8E8E93]">
+                <span className="ml-1 text-[11px] font-normal text-muted">
                   (you)
                 </span>
               )}
@@ -1562,10 +1563,10 @@ export function ChatWorkspace({
             <p
               className={`truncate text-[11px] ${
                 bioText
-                  ? "text-[#8E8E93]"
+                  ? "text-muted"
                   : isOnline
-                    ? "text-[#30D158]"
-                    : "text-[#8E8E93]"
+                    ? "text-online"
+                    : "text-muted"
               }`}
             >
               {bioText || (isOnline ? "Active" : `@${member.username}`)}
@@ -1585,9 +1586,9 @@ export function ChatWorkspace({
               title={`Manage ${displayName}`}
               aria-label={`Manage ${displayName}`}
               aria-expanded={isMenuOpen}
-              className={`rounded-full p-1 text-[#8E8E93] transition hover:bg-white/[0.1] hover:text-[#F5F5F7] ${
+              className={`rounded-full p-1 text-muted transition hover:bg-hover-strong hover:text-primary ${
                 isMenuOpen
-                  ? "bg-white/[0.1] text-[#F5F5F7] opacity-100"
+                  ? "bg-hover-strong text-primary opacity-100"
                   : "opacity-0 group-hover:opacity-100 focus:opacity-100"
               }`}
             >
@@ -1597,7 +1598,7 @@ export function ChatWorkspace({
             {isMenuOpen && (
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="absolute right-0 top-full z-50 mt-1 w-48 overflow-hidden rounded-xl border border-white/10 bg-[#1C1C1F] p-1 shadow-2xl"
+                className="absolute right-0 top-full z-50 mt-1 w-48 overflow-hidden rounded-xl border border-strong bg-panel p-1 shadow-2xl"
               >
                 <button
                   type="button"
@@ -1606,9 +1607,9 @@ export function ChatWorkspace({
                     setMemberToRename(member);
                     setMemberNicknameValue(displayName);
                   }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#F5F5F7] transition hover:bg-white/[0.08]"
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-primary transition hover:bg-hover-strong"
                 >
-                  <Pencil className="h-3.5 w-3.5 text-[#0A84FF]" />
+                  <Pencil className="h-3.5 w-3.5 text-accent" />
                   Change Display Name
                 </button>
                 {!isSelf && (
@@ -1618,7 +1619,7 @@ export function ChatWorkspace({
                       setOpenMemberMenuId(null);
                       setMemberToKick(member);
                     }}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#FF8A82] transition hover:bg-[#FF453A]/15"
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-danger-text transition hover:bg-danger/15"
                   >
                     <UserX className="h-3.5 w-3.5" />
                     Kick / Remove Member
@@ -1633,14 +1634,14 @@ export function ChatWorkspace({
   };
 
   const sidebarContent = (
-    <aside className="flex h-full w-72 shrink-0 flex-col border-r border-white/[0.08] bg-[#161618]/90 backdrop-blur-xl">
+    <aside className="flex h-full w-72 shrink-0 flex-col overflow-hidden rounded-2xl border border-subtle bg-sidebar backdrop-blur-xl">
       {/* Sidebar Header: [NERV] */}
-      <div className="safe-top flex h-14 shrink-0 items-center justify-between border-b border-white/[0.06] px-4">
+      <div className="safe-top flex h-14 shrink-0 items-center justify-between border-b border-subtle px-4">
         <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b from-[#0A84FF] to-[#0066CC] shadow-md shadow-[#0A84FF]/25">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent dark:bg-gradient-to-b dark:from-accent dark:to-accent-deep shadow-md shadow-accent/25">
             <MessageCircle className="h-4 w-4 text-white" strokeWidth={2.4} />
           </div>
-          <span className="truncate font-mono text-[15px] font-bold tracking-wider text-[#F5F5F7]">
+          <span className="truncate font-mono text-[15px] font-bold tracking-wider text-primary">
             [NERV]
           </span>
         </div>
@@ -1653,7 +1654,7 @@ export function ChatWorkspace({
             }
             title="New room"
             aria-label="New room"
-            className="rounded-full p-1.5 text-[#8E8E93] transition hover:bg-white/[0.08] hover:text-[#F5F5F7]"
+            className="rounded-full p-1.5 text-muted transition hover:bg-hover-strong hover:text-primary"
           >
             <Plus className="h-4 w-4" />
           </button>
@@ -1662,10 +1663,10 @@ export function ChatWorkspace({
             onClick={handleCopyInvite}
             title="Copy invite link"
             aria-label="Copy invite link"
-            className="rounded-full p-1.5 text-[#8E8E93] transition hover:bg-white/[0.08] hover:text-[#F5F5F7]"
+            className="rounded-full p-1.5 text-muted transition hover:bg-hover-strong hover:text-primary"
           >
             {inviteCopied ? (
-              <Check className="h-4 w-4 text-[#30D158]" />
+              <Check className="h-4 w-4 text-online" />
             ) : (
               <Link2 className="h-4 w-4" />
             )}
@@ -1674,7 +1675,7 @@ export function ChatWorkspace({
             type="button"
             onClick={() => setMobileSidebarOpen(false)}
             aria-label="Close sidebar"
-            className="rounded-full p-1.5 text-[#8E8E93] transition hover:bg-white/[0.08] hover:text-[#F5F5F7] md:hidden"
+            className="rounded-full p-1.5 text-muted transition hover:bg-hover-strong hover:text-primary md:hidden"
           >
             <X className="h-4 w-4" />
           </button>
@@ -1690,19 +1691,19 @@ export function ChatWorkspace({
               {[1, 2, 3, 4].map((i) => (
                 <div
                   key={i}
-                  className="h-9 animate-pulse rounded-xl bg-white/[0.05]"
+                  className="h-9 animate-pulse rounded-xl bg-hover"
                 />
               ))}
             </div>
           ) : groupedTextChannels.length === 0 && voiceChannels.length === 0 ? (
-            <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] px-3 py-4 text-center text-xs text-[#8E8E93]">
+            <div className="rounded-2xl border border-subtle bg-elevated px-3 py-4 text-center text-xs text-muted">
               <p>No rooms yet.</p>
               <button
                 type="button"
                 onClick={() =>
                   setShowCreateChannel({ category: "HANGOUT", type: "text" })
                 }
-                className="mt-2.5 rounded-full bg-[#0A84FF] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#0071E3]"
+                className="mt-2.5 rounded-full bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:bg-accent-deep"
               >
                 Create #general
               </button>
@@ -1717,7 +1718,7 @@ export function ChatWorkspace({
                       <button
                         type="button"
                         onClick={() => toggleCategory(category)}
-                        className="flex min-w-0 flex-1 items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[#8E8E93] transition hover:text-[#F5F5F7]"
+                        className="flex min-w-0 flex-1 items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-muted transition hover:text-primary"
                       >
                         {collapsed ? (
                           <ChevronRight className="h-3 w-3 shrink-0" />
@@ -1732,7 +1733,7 @@ export function ChatWorkspace({
                           setShowCreateChannel({ category, type: "text" })
                         }
                         title={`New room in ${category}`}
-                        className="rounded-full p-0.5 text-[#8E8E93] transition hover:bg-white/[0.08] hover:text-[#F5F5F7]"
+                        className="rounded-full p-0.5 text-muted transition hover:bg-hover-strong hover:text-primary"
                       >
                         <Plus className="h-3.5 w-3.5" />
                       </button>
@@ -1753,7 +1754,7 @@ export function ChatWorkspace({
                   <button
                     type="button"
                     onClick={() => toggleCategory("VOICE CHANNELS")}
-                    className="flex min-w-0 flex-1 items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[#8E8E93] transition hover:text-[#F5F5F7]"
+                    className="flex min-w-0 flex-1 items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-muted transition hover:text-primary"
                   >
                     {collapsedCategories.has("VOICE CHANNELS") ? (
                       <ChevronRight className="h-3 w-3 shrink-0" />
@@ -1772,7 +1773,7 @@ export function ChatWorkspace({
                     }
                     title="New voice channel"
                     aria-label="New voice channel"
-                    className="rounded-full p-0.5 text-[#8E8E93] transition hover:bg-white/[0.08] hover:text-[#F5F5F7]"
+                    className="rounded-full p-0.5 text-muted transition hover:bg-hover-strong hover:text-primary"
                   >
                     <Plus className="h-3.5 w-3.5" />
                   </button>
@@ -1789,7 +1790,7 @@ export function ChatWorkspace({
                             type: "voice",
                           })
                         }
-                        className="flex w-full items-center gap-2 rounded-xl px-3 py-1.5 text-left text-xs text-[#636366] transition hover:bg-white/[0.04] hover:text-[#AEAEB2]"
+                        className="flex w-full items-center gap-2 rounded-xl px-3 py-1.5 text-left text-xs text-faint transition hover:bg-hover hover:text-secondary"
                       >
                         <Plus className="h-3.5 w-3.5" />
                         <span>Add voice channel</span>
@@ -1805,9 +1806,9 @@ export function ChatWorkspace({
         </div>
 
         {/* Online Friends */}
-        <section className="border-t border-white/[0.06] pt-4">
+        <section className="border-t border-subtle pt-4">
           <div className="mb-2 flex items-center justify-between px-2">
-            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#8E8E93]">
+            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted">
               Online Friends — {onlineMembers.length}
             </h3>
           </div>
@@ -1817,7 +1818,7 @@ export function ChatWorkspace({
 
           {offlineMembers.length > 0 && (
             <div className="mt-3 space-y-1">
-              <p className="px-2 text-[10px] font-semibold uppercase tracking-wider text-[#636366]">
+              <p className="px-2 text-[10px] font-semibold uppercase tracking-wider text-faint">
                 Offline — {offlineMembers.length}
               </p>
               {offlineMembers.map((member) => renderMemberRow(member, false))}
@@ -1832,7 +1833,7 @@ export function ChatWorkspace({
           <button
             type="button"
             onClick={handleInstallClick}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#0A84FF]/30 bg-[#0A84FF]/12 px-3 py-2 text-xs font-medium text-[#64B5FF] transition hover:bg-[#0A84FF]/20"
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-accent/30 bg-accent/12 px-3 py-2 text-xs font-medium text-accent-soft transition hover:bg-accent/20"
           >
             <Download className="h-3.5 w-3.5 shrink-0" />
             <span>Install [NERV] App</span>
@@ -1851,11 +1852,11 @@ export function ChatWorkspace({
       )}
 
       {/* User Footer */}
-      <div className="safe-bottom flex h-14 shrink-0 items-center justify-between gap-2 border-t border-white/[0.06] bg-[#111113]/80 px-3">
+      <div className="safe-bottom flex h-14 shrink-0 items-center justify-between gap-2 border-t border-subtle bg-footer px-3">
         <button
           type="button"
           onClick={() => setShowProfileModal(true)}
-          className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-1.5 py-1 text-left transition hover:bg-white/[0.06]"
+          className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-1.5 py-1 text-left transition hover:bg-hover"
         >
           <Avatar
             name={getDisplayName(profile)}
@@ -1864,25 +1865,26 @@ export function ChatWorkspace({
             size="sm"
             online
             showStatus
-            ringColor="#111113"
+            ringColor="var(--bg-footer)"
           />
           <div className="min-w-0 leading-tight">
-            <p className="truncate text-sm font-semibold text-[#F5F5F7]">
+            <p className="truncate text-sm font-semibold text-primary">
               {getDisplayName(profile)}
             </p>
-            <p className="truncate text-[11px] text-[#8E8E93]">
+            <p className="truncate text-[11px] text-muted">
               @{profile.username}
             </p>
           </div>
         </button>
 
         <div className="flex shrink-0 items-center gap-0.5">
+          <ThemeToggle />
           <button
             type="button"
             onClick={() => setShowProfileModal(true)}
             title="Profile Settings"
             aria-label="Profile Settings"
-            className="rounded-full p-2 text-[#AEAEB2] transition hover:bg-white/[0.08] hover:text-[#F5F5F7]"
+            className="rounded-full p-2 text-secondary transition hover:bg-hover-strong hover:text-primary"
           >
             <Settings className="h-4 w-4" />
           </button>
@@ -1891,7 +1893,7 @@ export function ChatWorkspace({
             onClick={onSignOut}
             title="Log Out"
             aria-label="Log Out"
-            className="rounded-full p-2 text-[#AEAEB2] transition hover:bg-[#FF453A]/15 hover:text-[#FF8A82]"
+            className="rounded-full p-2 text-secondary transition hover:bg-danger-soft hover:text-danger-text"
           >
             <LogOut className="h-4 w-4" />
           </button>
@@ -1901,20 +1903,20 @@ export function ChatWorkspace({
   );
 
   return (
-    <div className="flex h-dvh w-full overflow-hidden bg-[#000000] text-[#F5F5F7]">
+    <div className="flex h-dvh w-full gap-[10px] overflow-hidden bg-canvas p-[10px] text-primary">
       {/* Mobile Sidebar Backdrop */}
       {mobileSidebarOpen && (
         <div
-          className="fixed inset-0 z-30 bg-black/70 backdrop-blur-sm md:hidden"
+          className="fixed inset-0 z-30 bg-overlay backdrop-blur-sm md:hidden"
           onClick={() => setMobileSidebarOpen(false)}
         />
       )}
 
       {/* Left Sidebar — single mounted instance for desktop + mobile drawer */}
       <div
-        className={`fixed inset-y-0 left-0 z-40 flex h-full transition-transform duration-200 md:static md:z-auto md:translate-x-0 ${
+        className={`fixed inset-y-[10px] left-[10px] z-40 flex transition-transform duration-200 md:static md:z-auto md:translate-x-0 ${
           mobileSidebarOpen
-            ? "translate-x-0 shadow-2xl"
+            ? "translate-x-0 shadow-panel"
             : "-translate-x-full pointer-events-none md:pointer-events-auto"
         }`}
       >
@@ -1927,20 +1929,20 @@ export function ChatWorkspace({
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        className="relative flex min-w-0 flex-1 flex-col bg-[#0D0D0F]"
+        className="relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-subtle bg-chat"
       >
         {/* Drag-and-drop overlay */}
         {isDraggingOver && (
-          <div className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center bg-[#0D0D0F]/80 p-6 backdrop-blur-sm">
-            <div className="flex w-full max-w-md flex-col items-center gap-3 rounded-3xl border-2 border-dashed border-[#0A84FF] bg-[#0A84FF]/10 px-8 py-12 text-center shadow-2xl">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#0A84FF]/20 text-[#64B5FF]">
+          <div className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center bg-chat/80 p-6 backdrop-blur-sm">
+            <div className="flex w-full max-w-md flex-col items-center gap-3 rounded-3xl border-2 border-dashed border-accent bg-accent/10 px-8 py-12 text-center shadow-2xl">
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-accent/20 text-accent-soft">
                 <ImageIcon className="h-7 w-7" />
               </div>
               <div>
-                <p className="text-base font-semibold text-[#F5F5F7]">
+                <p className="text-base font-semibold text-primary">
                   Drop media to send
                 </p>
-                <p className="mt-1 text-xs text-[#AEAEB2]">
+                <p className="mt-1 text-xs text-secondary">
                   JPEG, PNG, GIF, WebP, MP4, WebM, or MOV • Max 50 MB
                 </p>
               </div>
@@ -1948,13 +1950,13 @@ export function ChatWorkspace({
           </div>
         )}
         {/* Frosted-Glass Top Header */}
-        <header className="safe-top sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-white/[0.08] bg-[#0D0D0F]/75 px-4 backdrop-blur-md">
+        <header className="safe-top sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-subtle bg-chat/75 px-4 backdrop-blur-md">
           <div className="flex min-w-0 items-center gap-2.5">
             <button
               type="button"
               onClick={() => setMobileSidebarOpen(true)}
               aria-label="Open rooms menu"
-              className="rounded-full p-1.5 text-[#AEAEB2] transition hover:bg-white/10 hover:text-[#F5F5F7] md:hidden"
+              className="rounded-full p-1.5 text-secondary transition hover:bg-hover-strong hover:text-primary md:hidden"
             >
               <Menu className="h-5 w-5" />
             </button>
@@ -1963,20 +1965,20 @@ export function ChatWorkspace({
               onClick={() => setRoomInfoOpen(true)}
               title="Room info & members"
               aria-label="Open room info and members"
-              className="group -ml-1.5 flex min-w-0 items-center gap-2 rounded-full px-1.5 py-1 transition hover:bg-white/[0.07]"
+              className="group -ml-1.5 flex min-w-0 items-center gap-2 rounded-full px-1.5 py-1 transition hover:bg-hover"
             >
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-[#0A84FF]">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-hover text-accent">
                 <Hash className="h-4 w-4" />
               </span>
               <div className="min-w-0 text-left">
                 <div className="flex items-center gap-1">
-                  <h1 className="truncate text-[15px] font-semibold tracking-tight text-[#F5F5F7]">
+                  <h1 className="truncate text-[15px] font-semibold tracking-tight text-primary">
                     {activeChannel?.name ?? "rooms"}
                   </h1>
-                  <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#8E8E93] transition group-hover:text-[#F5F5F7]" />
+                  <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted transition group-hover:text-primary" />
                 </div>
                 {activeChannel?.topic && (
-                  <p className="hidden truncate text-[11px] text-[#8E8E93] sm:block">
+                  <p className="hidden truncate text-[11px] text-muted sm:block">
                     {activeChannel.topic}
                   </p>
                 )}
@@ -1990,14 +1992,14 @@ export function ChatWorkspace({
             onClick={() => setRoomInfoOpen(true)}
             title="Room info & members"
             aria-label={`Room info — ${onlineMembers.length} online, ${onlineMembers.length + offlineMembers.length} members`}
-            className="flex shrink-0 items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.04] py-1 pl-2 pr-2.5 transition hover:bg-white/[0.09]"
+            className="flex shrink-0 items-center gap-2 rounded-full border border-subtle bg-hover py-1 pl-2 pr-2.5 transition hover:bg-hover"
           >
             <div className="hidden -space-x-2 sm:flex">
               {onlineMembers.slice(0, 3).map((member) => (
                 <div
                   key={member.id}
                   title={getDisplayName(member)}
-                  className="rounded-full ring-2 ring-[#1C1C1E]"
+                  className="rounded-full ring-2 ring-panel"
                 >
                   <Avatar
                     name={getDisplayName(member)}
@@ -2008,25 +2010,25 @@ export function ChatWorkspace({
                 </div>
               ))}
             </div>
-            <span className="flex items-center gap-1.5 text-[11px] font-medium text-[#E5E5EA]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#30D158]" />
+            <span className="flex items-center gap-1.5 text-[11px] font-medium text-body">
+              <span className="h-1.5 w-1.5 rounded-full bg-online" />
               <span>{onlineMembers.length} online</span>
-              <span className="text-[#636366]">·</span>
-              <Users className="h-3 w-3 text-[#AEAEB2]" />
+              <span className="text-faint">·</span>
+              <Users className="h-3 w-3 text-secondary" />
               <span>{onlineMembers.length + offlineMembers.length}</span>
             </span>
-            <ChevronDown className="h-3 w-3 text-[#8E8E93]" />
+            <ChevronDown className="h-3 w-3 text-muted" />
           </button>
         </header>
 
         {/* Error banner */}
         {chatError && (
-          <div className="flex items-center justify-between gap-2 bg-[#FF453A]/15 px-4 py-2 text-xs text-[#FF8A82]">
+          <div className="flex items-center justify-between gap-2 bg-danger/15 px-4 py-2 text-xs text-danger-text">
             <span>{chatError}</span>
             <button
               type="button"
               onClick={() => setChatError(null)}
-              className="rounded-full p-0.5 hover:bg-white/10"
+              className="rounded-full p-0.5 hover:bg-hover-strong"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -2041,7 +2043,7 @@ export function ChatWorkspace({
         >
           <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-end">
             {!activeChannel ? (
-              <div className="flex flex-1 flex-col items-center justify-center text-center text-[#8E8E93]">
+              <div className="flex flex-1 flex-col items-center justify-center text-center text-muted">
                 <MessageCircle className="mb-2 h-10 w-10 opacity-40" />
                 <p className="text-sm">Pick or create a room to start chatting.</p>
               </div>
@@ -2054,7 +2056,7 @@ export function ChatWorkspace({
                   >
                     <div
                       className={`h-10 animate-pulse rounded-2xl ${
-                        i % 2 === 0 ? "bg-[#0A84FF]/30" : "bg-[#262629]"
+                        i % 2 === 0 ? "bg-accent/30" : "bg-bubble-in"
                       }`}
                       style={{ width: `${140 + ((i * 47) % 140)}px` }}
                     />
@@ -2065,13 +2067,13 @@ export function ChatWorkspace({
               <>
                 {/* Room Intro */}
                 <div className="mb-8 mt-4 text-center">
-                  <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full border border-white/[0.08] bg-[#161618] text-[#0A84FF]">
+                  <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full border border-subtle bg-elevated text-accent">
                     <Hash className="h-6 w-6" />
                   </div>
-                  <h2 className="text-xl font-bold tracking-tight text-[#F5F5F7]">
+                  <h2 className="text-xl font-bold tracking-tight text-primary">
                     #{activeChannel.name}
                   </h2>
-                  <p className="mx-auto mt-1 max-w-md text-xs text-[#8E8E93]">
+                  <p className="mx-auto mt-1 max-w-md text-xs text-muted">
                     {activeChannel.topic ||
                       `This is the beginning of #${activeChannel.name} on [NERV].`}
                   </p>
@@ -2116,7 +2118,7 @@ export function ChatWorkspace({
                       <div key={msg.id}>
                         {showDateDivider && (
                           <div className="my-5 flex items-center justify-center">
-                            <span className="rounded-full border border-white/[0.06] bg-[#161618]/80 px-3 py-0.5 text-[11px] font-medium text-[#8E8E93]">
+                            <span className="rounded-full border border-subtle bg-elevated px-3 py-0.5 text-[11px] font-medium text-muted">
                               {formatDateDivider(msg.created_at)}
                             </span>
                           </div>
@@ -2129,7 +2131,7 @@ export function ChatWorkspace({
                         >
                           {/* Subtle sender label above received bubble group */}
                           {!isOwn && isFirstInGroup && (
-                            <span className="mb-1 ml-9 text-[11px] font-medium text-[#8E8E93]">
+                            <span className="mb-1 ml-9 text-[11px] font-medium text-muted">
                               {authorName}
                             </span>
                           )}
@@ -2171,14 +2173,14 @@ export function ChatWorkspace({
                                       setEditingMessageId(null);
                                     }
                                   }}
-                                  className="w-full resize-none rounded-2xl border border-[#0A84FF] bg-[#1C1C1E] px-3.5 py-2 text-[15px] text-[#F5F5F7] outline-none"
+                                  className="w-full resize-none rounded-2xl border border-accent bg-input px-3.5 py-2 text-[15px] text-primary outline-none"
                                 />
-                                <p className="mt-1 text-[11px] text-[#8E8E93]">
+                                <p className="mt-1 text-[11px] text-muted">
                                   escape to{" "}
                                   <button
                                     type="button"
                                     onClick={() => setEditingMessageId(null)}
-                                    className="text-[#0A84FF] hover:underline"
+                                    className="text-accent hover:underline"
                                   >
                                     cancel
                                   </button>{" "}
@@ -2186,7 +2188,7 @@ export function ChatWorkspace({
                                   <button
                                     type="button"
                                     onClick={() => handleSaveEdit(msg.id)}
-                                    className="text-[#0A84FF] hover:underline"
+                                    className="text-accent hover:underline"
                                   >
                                     save
                                   </button>
@@ -2209,8 +2211,8 @@ export function ChatWorkspace({
                                             : "px-4 py-2"
                                       } text-[15px] leading-[1.35rem] ${
                                         isOwn
-                                          ? "rounded-2xl rounded-br-sm bg-gradient-to-b from-[#0A84FF] to-[#0066CC] text-white"
-                                          : "rounded-2xl rounded-bl-sm bg-[#262629] text-[#F5F5F7]"
+                                          ? "rounded-2xl rounded-br-sm bg-bubble-out text-white dark:bg-gradient-to-b dark:from-accent dark:to-accent-deep"
+                                          : "rounded-2xl rounded-bl-sm bg-bubble-in text-primary"
                                       }`}
                                     >
                                       {msg.attachment_url &&
@@ -2225,7 +2227,7 @@ export function ChatWorkspace({
                                                   : `Image from ${authorName}`,
                                               })
                                             }
-                                            className="group/img relative block overflow-hidden rounded-xl focus:outline-none focus:ring-2 focus:ring-white/40"
+                                            className="group/img relative block overflow-hidden rounded-xl focus:outline-none focus:ring-2 focus:ring-accent/40"
                                             title="Click to view full size"
                                           >
                                             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -2275,7 +2277,7 @@ export function ChatWorkspace({
                                           } ${
                                             isOwn
                                               ? "text-white/70"
-                                              : "text-[#8E8E93]"
+                                              : "text-muted"
                                           }`}
                                         >
                                           edited
@@ -2287,7 +2289,7 @@ export function ChatWorkspace({
 
                                 {/* Hover Actions */}
                                 <div
-                                  className={`absolute top-1/2 hidden -translate-y-1/2 items-center gap-0.5 rounded-full border border-white/10 bg-[#161618]/95 px-1 py-0.5 shadow-lg backdrop-blur-md group-hover:flex ${
+                                  className={`absolute top-1/2 hidden -translate-y-1/2 items-center gap-0.5 rounded-full border border-strong bg-panel px-1 py-0.5 shadow-lg backdrop-blur-md group-hover:flex ${
                                     isOwn ? "-left-2 -translate-x-full" : "-right-2 translate-x-full"
                                   }`}
                                 >
@@ -2314,10 +2316,10 @@ export function ChatWorkspace({
                                         // ignore
                                       }
                                     }}
-                                    className="rounded-full p-1 text-[#AEAEB2] transition hover:bg-white/10 hover:text-[#F5F5F7]"
+                                    className="rounded-full p-1 text-secondary transition hover:bg-hover-strong hover:text-primary"
                                   >
                                     {copiedMessageId === msg.id ? (
-                                      <Check className="h-3.5 w-3.5 text-[#30D158]" />
+                                      <Check className="h-3.5 w-3.5 text-online" />
                                     ) : (
                                       <Copy className="h-3.5 w-3.5" />
                                     )}
@@ -2332,7 +2334,7 @@ export function ChatWorkspace({
                                           setEditingContent(msg.content);
                                           setConfirmDeleteId(null);
                                         }}
-                                        className="rounded-full p-1 text-[#AEAEB2] transition hover:bg-white/10 hover:text-[#F5F5F7]"
+                                        className="rounded-full p-1 text-secondary transition hover:bg-hover-strong hover:text-primary"
                                       >
                                         <Pencil className="h-3.5 w-3.5" />
                                       </button>
@@ -2340,7 +2342,7 @@ export function ChatWorkspace({
                                         type="button"
                                         title="Delete"
                                         onClick={() => setConfirmDeleteId(msg.id)}
-                                        className="rounded-full p-1 text-[#AEAEB2] transition hover:bg-[#FF453A]/20 hover:text-[#FF8A82]"
+                                        className="rounded-full p-1 text-secondary transition hover:bg-danger/20 hover:text-danger-text"
                                       >
                                         <Trash2 className="h-3.5 w-3.5" />
                                       </button>
@@ -2353,21 +2355,21 @@ export function ChatWorkspace({
 
                           {/* Delete confirmation */}
                           {isConfirmingDelete && (
-                            <div className="mt-1.5 inline-flex items-center gap-2 rounded-full border border-white/10 bg-[#161618] px-3 py-1 text-xs shadow-lg">
-                              <span className="text-[#E5E5EA]">
+                            <div className="mt-1.5 inline-flex items-center gap-2 rounded-full border border-strong bg-elevated px-3 py-1 text-xs shadow-lg">
+                              <span className="text-body">
                                 Delete message?
                               </span>
                               <button
                                 type="button"
                                 onClick={() => handleDeleteMessage(msg.id)}
-                                className="rounded-full bg-[#FF453A] px-2.5 py-0.5 font-medium text-white hover:bg-[#D73A31]"
+                                className="rounded-full bg-danger px-2.5 py-0.5 font-medium text-white hover:bg-danger-hover"
                               >
                                 Delete
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteId(null)}
-                                className="text-[#8E8E93] hover:text-[#F5F5F7]"
+                                className="text-muted hover:text-primary"
                               >
                                 Cancel
                               </button>
@@ -2378,7 +2380,7 @@ export function ChatWorkspace({
                           {isLastInGroup && (
                             <time
                               dateTime={msg.created_at}
-                              className={`mt-1 text-[10px] text-[#636366] ${
+                              className={`mt-1 text-[10px] text-faint ${
                                 isOwn ? "mr-1" : "ml-9"
                               }`}
                             >
@@ -2401,7 +2403,7 @@ export function ChatWorkspace({
             <button
               type="button"
               onClick={() => scrollToBottom(true)}
-              className="pointer-events-auto rounded-full bg-[#0A84FF] px-4 py-1.5 text-xs font-semibold text-white shadow-lg shadow-[#0A84FF]/30 transition hover:bg-[#0071E3]"
+              className="pointer-events-auto rounded-full bg-accent px-4 py-1.5 text-xs font-semibold text-white shadow-lg shadow-accent/30 transition hover:bg-accent-deep"
             >
               New messages ↓
             </button>
@@ -2409,18 +2411,18 @@ export function ChatWorkspace({
         )}
 
         {/* Floating Rounded Pill Input Bar */}
-        <div className="safe-bottom pointer-events-none absolute bottom-0 left-0 right-0 z-20 bg-gradient-to-t from-[#0D0D0F] via-[#0D0D0F]/85 to-transparent px-3 pb-3 pt-4 sm:px-6 sm:pb-5">
+        <div className="safe-bottom pointer-events-none absolute bottom-0 left-0 right-0 z-20 bg-gradient-to-t from-chat via-chat/85 to-transparent px-3 pb-3 pt-4 sm:px-6 sm:pb-5">
           <div className="pointer-events-auto mx-auto w-full max-w-3xl">
             {/* Typing indicator */}
             {typingNames.length > 0 && (
-              <div className="mb-1.5 flex items-center gap-2 px-4 text-[11px] text-[#8E8E93]">
-                <span className="inline-flex gap-0.5 rounded-full bg-[#262629] px-2 py-1">
-                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#8E8E93] [animation-delay:-0.2s]" />
-                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#8E8E93] [animation-delay:-0.1s]" />
-                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#8E8E93]" />
+              <div className="mb-1.5 flex items-center gap-2 px-4 text-[11px] text-muted">
+                <span className="inline-flex gap-0.5 rounded-full bg-bubble-in px-2 py-1">
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted [animation-delay:-0.2s]" />
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted [animation-delay:-0.1s]" />
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted" />
                 </span>
                 <span>
-                  <strong className="font-medium text-[#E5E5EA]">
+                  <strong className="font-medium text-body">
                     {typingNames.length === 1
                       ? typingNames[0]
                       : typingNames.length === 2
@@ -2434,7 +2436,7 @@ export function ChatWorkspace({
 
             {/* Pending Media Attachment Preview */}
             {pendingAttachment && (
-              <div className="mb-2 flex items-center gap-3 rounded-2xl border border-white/[0.1] bg-[#1C1C1E]/95 p-2 pr-3 shadow-xl backdrop-blur-md">
+              <div className="mb-2 flex items-center gap-3 rounded-2xl border border-strong bg-panel p-2 pr-3 shadow-panel backdrop-blur-md">
                 <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-black">
                   {pendingAttachment.type === "image" ? (
                     /* eslint-disable-next-line @next/next/no-img-element */
@@ -2452,24 +2454,24 @@ export function ChatWorkspace({
                     />
                   )}
                   {uploadingMedia && (
-                    <div className="absolute inset-0 flex items-center justify-center bg-black/60">
-                      <Loader2 className="h-5 w-5 animate-spin text-[#0A84FF]" />
+                    <div className="absolute inset-0 flex items-center justify-center bg-overlay">
+                      <Loader2 className="h-5 w-5 animate-spin text-accent" />
                     </div>
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-xs font-medium text-[#F5F5F7]">
+                  <p className="truncate text-xs font-medium text-primary">
                     {pendingAttachment.file.name}
                   </p>
-                  <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[#8E8E93]">
-                    <span className="rounded bg-white/[0.08] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#AEAEB2]">
+                  <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted">
+                    <span className="rounded bg-hover-strong px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-secondary">
                       {pendingAttachment.file.type === "image/gif"
                         ? "GIF"
                         : pendingAttachment.type}
                     </span>
                     <span>{formatFileSize(pendingAttachment.file.size)}</span>
                     {uploadingMedia && (
-                      <span className="text-[#64B5FF]">Uploading...</span>
+                      <span className="text-accent-soft">Uploading...</span>
                     )}
                   </p>
                 </div>
@@ -2479,7 +2481,7 @@ export function ChatWorkspace({
                   onClick={clearPendingAttachment}
                   aria-label="Remove attachment"
                   title="Remove attachment"
-                  className="rounded-full p-1.5 text-[#8E8E93] transition hover:bg-white/[0.08] hover:text-[#F5F5F7] disabled:opacity-40"
+                  className="rounded-full p-1.5 text-muted transition hover:bg-hover-strong hover:text-primary disabled:opacity-40"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -2488,7 +2490,7 @@ export function ChatWorkspace({
 
             <form
               onSubmit={handleSendMessage}
-              className="flex items-end gap-2 rounded-full border border-white/[0.1] bg-[#1C1C1E]/90 py-1.5 pl-2 pr-1.5 shadow-2xl backdrop-blur-md transition focus-within:border-[#0A84FF]/60"
+              className="flex items-end gap-2 rounded-full border border-strong bg-input py-1.5 pl-2 pr-1.5 shadow-panel backdrop-blur-md transition focus-within:border-accent/60"
             >
               <input
                 ref={fileInputRef}
@@ -2505,7 +2507,7 @@ export function ChatWorkspace({
                 onClick={() => fileInputRef.current?.click()}
                 title="Attach image, GIF, or video (max 50 MB)"
                 aria-label="Attach image, GIF, or video"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#AEAEB2] transition hover:bg-white/[0.08] hover:text-[#F5F5F7] disabled:cursor-not-allowed disabled:opacity-40"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-secondary transition hover:bg-hover-strong hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <Paperclip className="h-4 w-4" />
               </button>
@@ -2530,10 +2532,10 @@ export function ChatWorkspace({
                       : `Message #${activeChannel.name}`
                     : "Select a room"
                 }
-                className="nerv-scroll-thin max-h-36 flex-1 resize-none bg-transparent py-1.5 text-[15px] leading-6 text-[#F5F5F7] placeholder-[#636366] outline-none disabled:opacity-50"
+                className="nerv-scroll-thin max-h-36 flex-1 resize-none bg-transparent py-1.5 text-[15px] leading-6 text-primary placeholder-faint outline-none disabled:opacity-50"
               />
               {composerText.length > 1800 && (
-                <span className="pb-2 text-[11px] font-mono text-[#FFD60A]">
+                <span className="pb-2 text-[11px] font-mono text-warning">
                   {2000 - composerText.length}
                 </span>
               )}
@@ -2546,7 +2548,7 @@ export function ChatWorkspace({
                   !activeChannel
                 }
                 aria-label="Send message"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-[#0A84FF] to-[#0066CC] text-white shadow-md shadow-[#0A84FF]/25 transition hover:brightness-110 disabled:cursor-not-allowed disabled:bg-[#2C2C2E] disabled:from-[#2C2C2E] disabled:to-[#2C2C2E] disabled:text-[#636366] disabled:shadow-none"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent dark:bg-gradient-to-b dark:from-accent dark:to-accent-deep text-white shadow-md shadow-accent/25 transition hover:brightness-110 disabled:cursor-not-allowed disabled:bg-hover-strong disabled:from-hover-strong disabled:to-hover-strong disabled:text-faint disabled:shadow-none"
               >
                 {sending || uploadingMedia ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -2626,22 +2628,22 @@ export function ChatWorkspace({
 
       {channelToDelete && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-[2px]"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-[2px]"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget && !deletingChannel) {
               setChannelToDelete(null);
             }
           }}
         >
-          <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#161618] p-5 shadow-2xl">
-            <h2 className="text-base font-bold text-[#F5F5F7]">
+          <div className="w-full max-w-sm rounded-2xl border border-strong bg-elevated p-5 shadow-2xl">
+            <h2 className="text-base font-bold text-primary">
               Delete{" "}
               {channelToDelete.type === "voice"
                 ? channelToDelete.name
                 : `#${channelToDelete.name}`}
               ?
             </h2>
-            <p className="mt-1.5 text-xs text-[#AEAEB2]">
+            <p className="mt-1.5 text-xs text-secondary">
               This will permanently remove the room and all of its messages.
               This action cannot be undone.
             </p>
@@ -2650,7 +2652,7 @@ export function ChatWorkspace({
                 type="button"
                 disabled={deletingChannel}
                 onClick={() => setChannelToDelete(null)}
-                className="rounded-full px-4 py-1.5 text-xs font-medium text-[#AEAEB2] transition hover:text-[#F5F5F7] disabled:opacity-50"
+                className="rounded-full px-4 py-1.5 text-xs font-medium text-secondary transition hover:text-primary disabled:opacity-50"
               >
                 Cancel
               </button>
@@ -2658,7 +2660,7 @@ export function ChatWorkspace({
                 type="button"
                 disabled={deletingChannel}
                 onClick={() => void handleConfirmDeleteChannel()}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#FF453A] px-4 py-1.5 text-xs font-medium text-white transition hover:bg-[#D73A31] disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-full bg-danger px-4 py-1.5 text-xs font-medium text-white transition hover:bg-danger-hover disabled:opacity-50"
               >
                 {deletingChannel && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 Delete Room
@@ -2670,20 +2672,20 @@ export function ChatWorkspace({
 
       {memberToRename && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-[2px]"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-[2px]"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget && !savingMemberRename) {
               setMemberToRename(null);
             }
           }}
         >
-          <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#161618] p-5 shadow-2xl">
+          <div className="w-full max-w-sm rounded-2xl border border-strong bg-elevated p-5 shadow-2xl">
             <div className="mb-3 flex items-center justify-between">
               <div>
-                <h2 className="text-base font-bold text-[#F5F5F7]">
+                <h2 className="text-base font-bold text-primary">
                   Change Display Name
                 </h2>
-                <p className="text-xs text-[#8E8E93]">
+                <p className="text-xs text-muted">
                   @{memberToRename.username}
                 </p>
               </div>
@@ -2691,7 +2693,7 @@ export function ChatWorkspace({
                 type="button"
                 onClick={() => setMemberToRename(null)}
                 aria-label="Close modal"
-                className="rounded-full p-1 text-[#8E8E93] hover:bg-white/10 hover:text-[#F5F5F7]"
+                className="rounded-full p-1 text-muted hover:bg-hover-strong hover:text-primary"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -2704,21 +2706,21 @@ export function ChatWorkspace({
                 value={memberNicknameValue}
                 onChange={(e) => setMemberNicknameValue(e.target.value)}
                 placeholder="Display name or nickname"
-                className="w-full rounded-xl border border-white/[0.08] bg-[#0D0D0F] px-3.5 py-2.5 text-sm text-[#F5F5F7] placeholder-[#636366] outline-none transition focus:border-[#0A84FF]"
+                className="w-full rounded-xl border border-subtle bg-chat px-3.5 py-2.5 text-sm text-primary placeholder-faint outline-none transition focus:border-accent"
               />
               <div className="flex items-center justify-end gap-2">
                 <button
                   type="button"
                   disabled={savingMemberRename}
                   onClick={() => setMemberToRename(null)}
-                  className="rounded-full px-4 py-1.5 text-xs font-medium text-[#AEAEB2] transition hover:text-[#F5F5F7]"
+                  className="rounded-full px-4 py-1.5 text-xs font-medium text-secondary transition hover:text-primary"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={savingMemberRename || !memberNicknameValue.trim()}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-b from-[#0A84FF] to-[#0066CC] px-4 py-1.5 text-xs font-medium text-white transition hover:brightness-110 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-accent dark:bg-gradient-to-b dark:from-accent dark:to-accent-deep px-4 py-1.5 text-xs font-medium text-white transition hover:brightness-110 disabled:opacity-50"
                 >
                   {savingMemberRename && (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -2733,20 +2735,20 @@ export function ChatWorkspace({
 
       {memberToKick && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-[2px]"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-[2px]"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget && !kickingMember) {
               setMemberToKick(null);
             }
           }}
         >
-          <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#161618] p-5 shadow-2xl">
-            <h2 className="text-base font-bold text-[#F5F5F7]">
+          <div className="w-full max-w-sm rounded-2xl border border-strong bg-elevated p-5 shadow-2xl">
+            <h2 className="text-base font-bold text-primary">
               Remove {getDisplayName(memberToKick)}?
             </h2>
-            <p className="mt-1.5 text-xs text-[#AEAEB2]">
+            <p className="mt-1.5 text-xs text-secondary">
               This will kick{" "}
-              <span className="font-medium text-[#F5F5F7]">
+              <span className="font-medium text-primary">
                 @{memberToKick.username}
               </span>{" "}
               and remove their profile from the server database.
@@ -2756,7 +2758,7 @@ export function ChatWorkspace({
                 type="button"
                 disabled={kickingMember}
                 onClick={() => setMemberToKick(null)}
-                className="rounded-full px-4 py-1.5 text-xs font-medium text-[#AEAEB2] transition hover:text-[#F5F5F7] disabled:opacity-50"
+                className="rounded-full px-4 py-1.5 text-xs font-medium text-secondary transition hover:text-primary disabled:opacity-50"
               >
                 Cancel
               </button>
@@ -2764,7 +2766,7 @@ export function ChatWorkspace({
                 type="button"
                 disabled={kickingMember}
                 onClick={() => void handleAdminKickMember()}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#FF453A] px-4 py-1.5 text-xs font-medium text-white transition hover:bg-[#D73A31] disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-full bg-danger px-4 py-1.5 text-xs font-medium text-white transition hover:bg-danger-hover disabled:opacity-50"
               >
                 {kickingMember && (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -2788,44 +2790,44 @@ export function ChatWorkspace({
 
       {showInstallTip && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-sm"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setShowInstallTip(false);
           }}
         >
-          <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#161618] p-5 shadow-2xl">
+          <div className="w-full max-w-sm rounded-2xl border border-strong bg-elevated p-5 shadow-2xl">
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-base font-bold text-[#F5F5F7]">
+              <h2 className="text-base font-bold text-primary">
                 Install [NERV] as an App
               </h2>
               <button
                 type="button"
                 onClick={() => setShowInstallTip(false)}
-                className="rounded-full p-1 text-[#8E8E93] hover:bg-white/10 hover:text-[#F5F5F7]"
+                className="rounded-full p-1 text-muted hover:bg-hover-strong hover:text-primary"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <ul className="space-y-2.5 text-sm text-[#AEAEB2]">
+            <ul className="space-y-2.5 text-sm text-secondary">
               <li>
-                <strong className="text-[#F5F5F7]">Chrome / Edge:</strong> Click
+                <strong className="text-primary">Chrome / Edge:</strong> Click
                 the install icon in the address bar (or menu → Install [NERV]).
               </li>
               <li>
-                <strong className="text-[#F5F5F7]">iPhone / iPad Safari:</strong>{" "}
-                Tap <span className="text-[#F5F5F7]">Share</span> →{" "}
-                <span className="text-[#F5F5F7]">Add to Home Screen</span>.
+                <strong className="text-primary">iPhone / iPad Safari:</strong>{" "}
+                Tap <span className="text-primary">Share</span> →{" "}
+                <span className="text-primary">Add to Home Screen</span>.
               </li>
               <li>
-                <strong className="text-[#F5F5F7]">Android Chrome:</strong> Tap
+                <strong className="text-primary">Android Chrome:</strong> Tap
                 the menu (⋮) →{" "}
-                <span className="text-[#F5F5F7]">Add to Home screen</span>.
+                <span className="text-primary">Add to Home screen</span>.
               </li>
             </ul>
             <button
               type="button"
               onClick={() => setShowInstallTip(false)}
-              className="mt-4 w-full rounded-full bg-[#0A84FF] py-2 text-sm font-medium text-white hover:bg-[#0071E3]"
+              className="mt-4 w-full rounded-full bg-accent py-2 text-sm font-medium text-white hover:bg-accent-deep"
             >
               Got it
             </button>
@@ -2836,7 +2838,7 @@ export function ChatWorkspace({
       {/* Full-size Image / GIF Lightbox Modal */}
       {lightboxImage && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 backdrop-blur-md"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-md"
           onClick={() => setLightboxImage(null)}
         >
           <div className="fixed right-4 top-4 z-50 flex items-center gap-2">
@@ -2847,7 +2849,7 @@ export function ChatWorkspace({
               onClick={(e) => e.stopPropagation()}
               title="Open original"
               aria-label="Open original image"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-[#161618]/90 text-[#F5F5F7] transition hover:bg-white/20"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-strong bg-elevated/90 text-primary transition hover:bg-hover-strong"
             >
               <ExternalLink className="h-4 w-4" />
             </a>
@@ -2856,7 +2858,7 @@ export function ChatWorkspace({
               onClick={() => setLightboxImage(null)}
               title="Close"
               aria-label="Close image preview"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-[#161618]/90 text-[#F5F5F7] transition hover:bg-white/20"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-strong bg-elevated/90 text-primary transition hover:bg-hover-strong"
             >
               <X className="h-4 w-4" />
             </button>
@@ -2876,8 +2878,8 @@ export function ChatWorkspace({
         <div
           className={`fixed bottom-24 left-1/2 z-50 max-w-[90vw] -translate-x-1/2 rounded-full border px-4 py-2 text-center text-xs font-medium shadow-xl backdrop-blur-md ${
             toast.tone === "error"
-              ? "border-[#FF453A]/40 bg-[#2A1110]/95 text-[#FF8A82]"
-              : "border-white/10 bg-[#161618]/95 text-[#F5F5F7]"
+              ? "border-danger/40 bg-danger-soft text-danger-text"
+              : "border-strong bg-panel text-primary"
           }`}
         >
           {toast.message}

@@ -87,21 +87,21 @@ export function AuthScreen() {
   };
 
   return (
-    <main className="nerv-scroll relative flex h-dvh w-full items-center justify-center overflow-y-auto bg-[#000000] p-4">
+    <main className="nerv-scroll relative flex h-dvh w-full items-center justify-center overflow-y-auto bg-canvas p-4">
       <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top,rgba(10,132,255,0.2),transparent_52%),radial-gradient(ellipse_at_bottom_right,rgba(48,209,88,0.08),transparent_48%)]" />
 
-      <div className="relative w-full max-w-[420px] rounded-3xl border border-white/[0.08] bg-[#161618]/90 p-6 shadow-2xl backdrop-blur-xl sm:p-8">
+      <div className="relative w-full max-w-[420px] rounded-3xl border border-subtle bg-panel p-6 shadow-panel backdrop-blur-xl sm:p-8">
         <div className="mb-7 flex flex-col items-center text-center">
-          <div className="mb-3.5 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-b from-[#0A84FF] to-[#0066CC] shadow-lg shadow-[#0A84FF]/30">
+          <div className="mb-3.5 flex h-14 w-14 items-center justify-center rounded-2xl bg-accent shadow-lg shadow-accent/30 dark:bg-gradient-to-b dark:from-accent dark:to-accent-deep">
             <MessageCircle className="h-7 w-7 text-white" strokeWidth={2.2} />
           </div>
-          <div className="mb-1 inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.04] px-3 py-0.5 font-mono text-xs font-semibold tracking-wider text-[#F5F5F7]">
+          <div className="mb-1 inline-flex items-center gap-1.5 rounded-full border border-subtle bg-hover px-3 py-0.5 font-mono text-xs font-semibold tracking-wider text-primary">
             [NERV]
           </div>
-          <h1 className="mt-2 text-2xl font-bold tracking-tight text-[#F5F5F7]">
+          <h1 className="mt-2 text-2xl font-bold tracking-tight text-primary">
             {mode === "signin" ? "Welcome back" : "Join [NERV]"}
           </h1>
-          <p className="mt-1 text-sm text-[#8E8E93]">
+          <p className="mt-1 text-sm text-muted">
             {mode === "signin"
               ? "Sign in to continue messaging your friends."
               : "Create your account to start chatting."}
@@ -114,7 +114,7 @@ export function AuthScreen() {
               <div>
                 <label
                   htmlFor="auth-username"
-                  className="mb-1.5 block text-xs font-medium text-[#AEAEB2]"
+                  className="mb-1.5 block text-xs font-medium text-secondary"
                 >
                   Display Name
                 </label>
@@ -127,12 +127,12 @@ export function AuthScreen() {
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="e.g. Alex"
-                  className="w-full rounded-xl border border-white/[0.08] bg-[#0D0D0F] px-3.5 py-2.5 text-sm text-[#F5F5F7] placeholder-[#636366] outline-none transition focus:border-[#0A84FF] focus:ring-2 focus:ring-[#0A84FF]/25"
+                  className="w-full rounded-xl border border-subtle bg-input px-3.5 py-2.5 text-sm text-primary placeholder-faint outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/25"
                 />
               </div>
 
               <div>
-                <span className="mb-2 block text-xs font-medium text-[#AEAEB2]">
+                <span className="mb-2 block text-xs font-medium text-secondary">
                   Avatar Color
                 </span>
                 <div className="flex flex-wrap gap-2.5">
@@ -146,7 +146,7 @@ export function AuthScreen() {
                         aria-label={`Select color ${color}`}
                         className={`h-7 w-7 rounded-full transition ${
                           selected
-                            ? "scale-110 ring-2 ring-white ring-offset-2 ring-offset-[#161618]"
+                            ? "scale-110 ring-2 ring-strong ring-offset-2 ring-offset-panel dark:ring-white"
                             : "opacity-80 hover:opacity-100"
                         }`}
                         style={{ backgroundColor: color }}
@@ -161,7 +161,7 @@ export function AuthScreen() {
           <div>
             <label
               htmlFor="auth-email"
-              className="mb-1.5 block text-xs font-medium text-[#AEAEB2]"
+              className="mb-1.5 block text-xs font-medium text-secondary"
             >
               Email
             </label>
@@ -173,14 +173,14 @@ export function AuthScreen() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="w-full rounded-xl border border-white/[0.08] bg-[#0D0D0F] px-3.5 py-2.5 text-sm text-[#F5F5F7] placeholder-[#636366] outline-none transition focus:border-[#0A84FF] focus:ring-2 focus:ring-[#0A84FF]/25"
+              className="w-full rounded-xl border border-subtle bg-input px-3.5 py-2.5 text-sm text-primary placeholder-faint outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/25"
             />
           </div>
 
           <div>
             <label
               htmlFor="auth-password"
-              className="mb-1.5 block text-xs font-medium text-[#AEAEB2]"
+              className="mb-1.5 block text-xs font-medium text-secondary"
             >
               Password
             </label>
@@ -196,13 +196,13 @@ export function AuthScreen() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="At least 6 characters"
-                className="w-full rounded-xl border border-white/[0.08] bg-[#0D0D0F] py-2.5 pl-3.5 pr-10 text-sm text-[#F5F5F7] placeholder-[#636366] outline-none transition focus:border-[#0A84FF] focus:ring-2 focus:ring-[#0A84FF]/25"
+                className="w-full rounded-xl border border-subtle bg-input py-2.5 pl-3.5 pr-10 text-sm text-primary placeholder-faint outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/25"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
                 aria-label={showPassword ? "Hide password" : "Show password"}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#8E8E93] transition hover:text-[#F5F5F7]"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted transition hover:text-primary"
               >
                 {showPassword ? (
                   <EyeOff className="h-4 w-4" />
@@ -216,14 +216,14 @@ export function AuthScreen() {
           {error && (
             <div
               role="alert"
-              className="rounded-xl border border-[#FF453A]/35 bg-[#FF453A]/15 px-3.5 py-2.5 text-xs text-[#FF8A82]"
+              className="rounded-xl border border-danger/35 bg-danger-soft px-3.5 py-2.5 text-xs text-danger-text"
             >
               {error}
             </div>
           )}
 
           {notice && (
-            <div className="flex items-start gap-2 rounded-xl border border-[#30D158]/35 bg-[#30D158]/15 px-3.5 py-2.5 text-xs text-[#8CE99A]">
+            <div className="flex items-start gap-2 rounded-xl border border-online/35 bg-voice-active px-3.5 py-2.5 text-xs text-online-soft">
               <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               <span>{notice}</span>
             </div>
@@ -232,14 +232,14 @@ export function AuthScreen() {
           <button
             type="submit"
             disabled={loading}
-            className="flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#0A84FF] to-[#0066CC] py-2.5 text-sm font-semibold text-white shadow-lg shadow-[#0A84FF]/25 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
+            className="flex w-full items-center justify-center gap-2 rounded-full bg-accent py-2.5 text-sm font-semibold text-white shadow-lg shadow-accent/25 dark:bg-gradient-to-b dark:from-accent dark:to-accent-deep transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {loading && <Loader2 className="h-4 w-4 animate-spin" />}
             {mode === "signin" ? "Sign In" : "Create Account"}
           </button>
         </form>
 
-        <p className="mt-5 text-center text-xs text-[#8E8E93]">
+        <p className="mt-5 text-center text-xs text-muted">
           {mode === "signin" ? (
             <>
               New to [NERV]?{" "}
@@ -250,7 +250,7 @@ export function AuthScreen() {
                   setError(null);
                   setNotice(null);
                 }}
-                className="font-medium text-[#0A84FF] hover:underline"
+                className="font-medium text-accent hover:underline"
               >
                 Create an account
               </button>
@@ -265,7 +265,7 @@ export function AuthScreen() {
                   setError(null);
                   setNotice(null);
                 }}
-                className="font-medium text-[#0A84FF] hover:underline"
+                className="font-medium text-accent hover:underline"
               >
                 Sign in
               </button>

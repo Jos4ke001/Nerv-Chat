@@ -34,7 +34,7 @@ export function Avatar({
   size = "md",
   online = false,
   showStatus = false,
-  ringColor = "#2B2D31",
+  ringColor = "var(--bg-panel)",
 }: AvatarProps) {
   const [imageFailed, setImageFailed] = useState(false);
 
@@ -62,7 +62,7 @@ export function Avatar({
       {showStatus && (
         <span
           className={`${DOT_CLASSES[size]} absolute rounded-full ${
-            online ? "bg-[#30D158]" : "bg-[#636366]"
+            online ? "bg-online" : "bg-faint"
           }`}
           style={{ borderColor: ringColor }}
           title={online ? "Online" : "Offline"}

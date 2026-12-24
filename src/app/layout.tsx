@@ -16,7 +16,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "[NERV] — Friend Group Chat",
   description:
-    "A sleek, dark-mode Progressive Web App for real-time text chat with your friend group.",
+    "A sleek Progressive Web App for real-time text chat with your friend group.",
   applicationName: "[NERV]",
   appleWebApp: {
     capable: true,
@@ -40,8 +40,10 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   viewportFit: "cover",
-  colorScheme: "dark",
+  colorScheme: "dark light",
 };
+
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("hearth-theme");if(t==="light"){document.documentElement.classList.remove("dark")}else{document.documentElement.classList.add("dark")}}catch(e){}})()`;
 
 export default function RootLayout({
   children,
@@ -51,9 +53,13 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} dark h-full antialiased`}
     >
-      <body className="h-dvh w-full overflow-hidden bg-[#000000] text-[#F5F5F7] font-sans">
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body className="h-dvh w-full overflow-hidden bg-canvas text-primary font-sans">
         <ServiceWorkerRegister />
         {children}
       </body>

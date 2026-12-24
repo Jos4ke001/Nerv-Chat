@@ -1,33 +1,125 @@
 @import "tailwindcss";
 
+/* Class-based dark mode (Tailwind v4 defaults to prefers-color-scheme) */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Warm off-white light theme */
 :root {
+  color-scheme: light;
+  --bg-canvas: #faf9f6;
+  --bg-chat: #ffffff;
+  --bg-sidebar: #f2f0eb;
+  --bg-footer: #ece9e3;
+  --bg-dock: #ece9e3;
+  --bg-panel: #ffffff;
+  --bg-elevated: #f2f0eb;
+  --bg-input: #ffffff;
+  --bg-bubble-received: #eae7e1;
+  --bg-bubble-sent: #007aff;
+  --bg-hover: rgba(0, 0, 0, 0.05);
+  --bg-hover-strong: rgba(0, 0, 0, 0.08);
+  --bg-active: rgba(0, 122, 255, 0.12);
+  --bg-voice-active: rgba(36, 138, 61, 0.12);
+  --bg-warning-soft: rgba(255, 149, 0, 0.14);
+  --bg-danger-soft: rgba(215, 0, 21, 0.1);
+  --border-subtle: rgba(0, 0, 0, 0.08);
+  --border-strong: rgba(0, 0, 0, 0.14);
+  --text-primary: #1c1c1e;
+  --text-body: #3a3a3c;
+  --text-secondary: #48484a;
+  --text-muted: #6e6e73;
+  --text-faint: #8e8e93;
+  --accent: #007aff;
+  --accent-deep: #0062cc;
+  --accent-soft: #007aff;
+  --online: #248a3d;
+  --online-soft: #1e7d37;
+  --warning: #b25000;
+  --danger: #d70015;
+  --danger-hover: #b00012;
+  --danger-soft: #c9342b;
+  --overlay: rgba(28, 28, 30, 0.35);
+  --panel-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
+  --scrollbar-thumb: rgba(0, 0, 0, 0.18);
+  --scrollbar-thumb-hover: rgba(0, 0, 0, 0.28);
+}
+
+/* Dark theme (default) */
+.dark {
+  color-scheme: dark;
   --bg-canvas: #000000;
   --bg-chat: #0d0d0f;
   --bg-sidebar: #161618;
-  --bg-bubble-received: #262629;
+  --bg-footer: #111113;
+  --bg-dock: #141416;
+  --bg-panel: #1c1c1e;
+  --bg-elevated: #161618;
   --bg-input: #1c1c1e;
+  --bg-bubble-received: #262629;
+  --bg-bubble-sent: #0a84ff;
   --bg-hover: rgba(255, 255, 255, 0.06);
+  --bg-hover-strong: rgba(255, 255, 255, 0.1);
   --bg-active: rgba(10, 132, 255, 0.16);
+  --bg-voice-active: rgba(48, 209, 88, 0.15);
+  --bg-warning-soft: rgba(255, 214, 10, 0.15);
+  --bg-danger-soft: rgba(255, 69, 58, 0.15);
   --border-subtle: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(255, 255, 255, 0.14);
   --text-primary: #f5f5f7;
   --text-body: #e5e5ea;
+  --text-secondary: #aeaeb2;
   --text-muted: #8e8e93;
+  --text-faint: #636366;
   --accent: #0a84ff;
   --accent-deep: #0066cc;
+  --accent-soft: #64b5ff;
   --online: #30d158;
+  --online-soft: #66e383;
   --warning: #ffd60a;
   --danger: #ff453a;
+  --danger-hover: #d73a31;
+  --danger-soft: #ff8a82;
+  --overlay: rgba(0, 0, 0, 0.7);
+  --panel-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
+  --scrollbar-thumb: rgba(255, 255, 255, 0.14);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.24);
 }
 
 @theme inline {
   --color-canvas: var(--bg-canvas);
   --color-chat: var(--bg-chat);
   --color-sidebar: var(--bg-sidebar);
+  --color-footer: var(--bg-footer);
+  --color-dock: var(--bg-dock);
+  --color-panel: var(--bg-panel);
+  --color-elevated: var(--bg-elevated);
   --color-input: var(--bg-input);
+  --color-bubble-in: var(--bg-bubble-received);
+  --color-bubble-out: var(--bg-bubble-sent);
+  --color-hover: var(--bg-hover);
+  --color-hover-strong: var(--bg-hover-strong);
+  --color-active: var(--bg-active);
+  --color-voice-active: var(--bg-voice-active);
+  --color-warning-soft: var(--bg-warning-soft);
+  --color-danger-soft: var(--bg-danger-soft);
+  --color-subtle: var(--border-subtle);
+  --color-strong: var(--border-strong);
+  --color-primary: var(--text-primary);
+  --color-body: var(--text-body);
+  --color-secondary: var(--text-secondary);
+  --color-muted: var(--text-muted);
+  --color-faint: var(--text-faint);
   --color-accent: var(--accent);
+  --color-accent-deep: var(--accent-deep);
+  --color-accent-soft: var(--accent-soft);
   --color-online: var(--online);
+  --color-online-soft: var(--online-soft);
+  --color-warning: var(--warning);
   --color-danger: var(--danger);
+  --color-danger-hover: var(--danger-hover);
+  --color-danger-text: var(--danger-soft);
+  --color-overlay: var(--overlay);
+  --shadow-panel: var(--panel-shadow);
   --font-sans: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
@@ -41,10 +133,10 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Minimal Apple-style dark scrollbars */
+/* Minimal Apple-style scrollbars */
 .nerv-scroll {
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 
 .nerv-scroll::-webkit-scrollbar {
@@ -57,12 +149,12 @@ body {
 }
 
 .nerv-scroll::-webkit-scrollbar-thumb {
-  background-color: rgba(255, 255, 255, 0.14);
+  background-color: var(--scrollbar-thumb);
   border-radius: 9999px;
 }
 
 .nerv-scroll::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(255, 255, 255, 0.24);
+  background-color: var(--scrollbar-thumb-hover);
 }
 
 .nerv-scroll-thin::-webkit-scrollbar {
@@ -70,7 +162,7 @@ body {
 }
 
 .nerv-scroll-thin::-webkit-scrollbar-thumb {
-  background-color: rgba(255, 255, 255, 0.12);
+  background-color: var(--scrollbar-thumb);
   border-radius: 9999px;
 }
 

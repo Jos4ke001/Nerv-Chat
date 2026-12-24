@@ -63,16 +63,16 @@ export function CreateChannelModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-[2px]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-md overflow-hidden rounded-2xl border border-white/10 bg-[#161618] shadow-2xl">
+      <div className="w-full max-w-md overflow-hidden rounded-2xl border border-strong bg-panel shadow-panel">
         <div className="flex items-start justify-between px-5 pt-5">
           <div>
-            <h2 className="text-lg font-bold text-[#F5F5F7]">New Room</h2>
-            <p className="mt-0.5 text-xs text-[#8E8E93]">
+            <h2 className="text-lg font-bold text-primary">New Room</h2>
+            <p className="mt-0.5 text-xs text-muted">
               in {category || "HANGOUT"}
             </p>
           </div>
@@ -80,7 +80,7 @@ export function CreateChannelModal({
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="rounded-full p-1.5 text-[#8E8E93] transition hover:bg-white/10 hover:text-[#F5F5F7]"
+            className="rounded-full p-1.5 text-muted transition hover:bg-hover-strong hover:text-primary"
           >
             <X className="h-4 w-4" />
           </button>
@@ -90,12 +90,12 @@ export function CreateChannelModal({
           <div>
             <label
               htmlFor="channel-name"
-              className="mb-1.5 block text-xs font-medium text-[#AEAEB2]"
+              className="mb-1.5 block text-xs font-medium text-secondary"
             >
               Room Name
             </label>
             <div className="relative">
-              <Hash className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8E8E93]" />
+              <Hash className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
               <input
                 id="channel-name"
                 type="text"
@@ -104,13 +104,13 @@ export function CreateChannelModal({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="late-night-chats"
-                className="w-full rounded-xl border border-white/[0.08] bg-[#0D0D0F] py-2.5 pl-9 pr-3 text-sm text-[#F5F5F7] placeholder-[#636366] outline-none transition focus:border-[#0A84FF]"
+                className="w-full rounded-xl border border-subtle bg-input py-2.5 pl-9 pr-3 text-sm text-primary placeholder-faint outline-none transition focus:border-accent"
               />
             </div>
             {name && (
-              <p className="mt-1 text-[11px] text-[#8E8E93]">
+              <p className="mt-1 text-[11px] text-muted">
                 Will be created as{" "}
-                <span className="font-mono text-[#E5E5EA]">
+                <span className="font-mono text-body">
                   {channelType === "text"
                     ? `#${slug || "..."}`
                     : `${slug || "..."} (voice)`}
@@ -120,7 +120,7 @@ export function CreateChannelModal({
           </div>
 
           <div>
-            <span className="mb-1.5 block text-xs font-medium text-[#AEAEB2]">
+            <span className="mb-1.5 block text-xs font-medium text-secondary">
               Room Type
             </span>
             <div className="grid grid-cols-2 gap-2">
@@ -130,8 +130,8 @@ export function CreateChannelModal({
                 aria-pressed={channelType === "text"}
                 className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm transition ${
                   channelType === "text"
-                    ? "border-[#0A84FF]/60 bg-[#0A84FF]/15 font-medium text-[#F5F5F7]"
-                    : "border-white/[0.08] bg-[#0D0D0F] text-[#8E8E93] hover:text-[#F5F5F7]"
+                    ? "border-accent/60 bg-active font-medium text-primary"
+                    : "border-subtle bg-input text-muted hover:text-primary"
                 }`}
               >
                 <Hash className="h-4 w-4" />
@@ -143,8 +143,8 @@ export function CreateChannelModal({
                 aria-pressed={channelType === "voice"}
                 className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm transition ${
                   channelType === "voice"
-                    ? "border-[#30D158]/60 bg-[#30D158]/15 font-medium text-[#F5F5F7]"
-                    : "border-white/[0.08] bg-[#0D0D0F] text-[#8E8E93] hover:text-[#F5F5F7]"
+                    ? "border-online/60 bg-voice-active font-medium text-primary"
+                    : "border-subtle bg-input text-muted hover:text-primary"
                 }`}
               >
                 <Volume2 className="h-4 w-4" />
@@ -156,7 +156,7 @@ export function CreateChannelModal({
           <div>
             <label
               htmlFor="channel-category"
-              className="mb-1.5 block text-xs font-medium text-[#AEAEB2]"
+              className="mb-1.5 block text-xs font-medium text-secondary"
             >
               Group
             </label>
@@ -164,7 +164,7 @@ export function CreateChannelModal({
               id="channel-category"
               value={category}
               onChange={(e) => setCategory(e.target.value)}
-              className="w-full rounded-xl border border-white/[0.08] bg-[#0D0D0F] px-3 py-2.5 text-sm text-[#F5F5F7] outline-none transition focus:border-[#0A84FF]"
+              className="w-full rounded-xl border border-subtle bg-input px-3 py-2.5 text-sm text-primary outline-none transition focus:border-accent"
             >
               {uniqueCategories.map((cat) => (
                 <option key={cat} value={cat}>
@@ -177,9 +177,9 @@ export function CreateChannelModal({
           <div>
             <label
               htmlFor="channel-topic"
-              className="mb-1.5 block text-xs font-medium text-[#AEAEB2]"
+              className="mb-1.5 block text-xs font-medium text-secondary"
             >
-              Topic <span className="font-normal text-[#636366]">(optional)</span>
+              Topic <span className="font-normal text-faint">(optional)</span>
             </label>
             <input
               id="channel-topic"
@@ -188,28 +188,28 @@ export function CreateChannelModal({
               value={topic}
               onChange={(e) => setTopic(e.target.value)}
               placeholder="What should people talk about here?"
-              className="w-full rounded-xl border border-white/[0.08] bg-[#0D0D0F] px-3 py-2.5 text-sm text-[#F5F5F7] placeholder-[#636366] outline-none transition focus:border-[#0A84FF]"
+              className="w-full rounded-xl border border-subtle bg-input px-3 py-2.5 text-sm text-primary placeholder-faint outline-none transition focus:border-accent"
             />
           </div>
 
           {error && (
-            <div className="rounded-xl border border-[#FF453A]/35 bg-[#FF453A]/15 px-3 py-2 text-xs text-[#FF8A82]">
+            <div className="rounded-xl border border-danger/35 bg-danger-soft px-3 py-2 text-xs text-danger-text">
               {error}
             </div>
           )}
 
-          <div className="-mx-5 -mb-4 mt-2 flex items-center justify-end gap-2 border-t border-white/[0.06] bg-[#111113] px-5 py-3.5">
+          <div className="-mx-5 -mb-4 mt-2 flex items-center justify-end gap-2 border-t border-subtle bg-elevated px-5 py-3.5">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-full px-4 py-2 text-sm font-medium text-[#AEAEB2] transition hover:text-[#F5F5F7]"
+              className="rounded-full px-4 py-2 text-sm font-medium text-secondary transition hover:text-primary"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting || !slug}
-              className="inline-flex items-center gap-2 rounded-full bg-gradient-to-b from-[#0A84FF] to-[#0066CC] px-5 py-2 text-sm font-medium text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-full bg-accent dark:bg-gradient-to-b dark:from-accent dark:to-accent-deep px-5 py-2 text-sm font-medium text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
               Create Room

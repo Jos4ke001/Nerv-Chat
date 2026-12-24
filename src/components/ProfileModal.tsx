@@ -172,7 +172,7 @@ export function ProfileModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 backdrop-blur-[3px] sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-3 backdrop-blur-[3px] sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Profile settings"
@@ -180,7 +180,7 @@ export function ProfileModal({
         if (e.target === e.currentTarget && !busy) onClose();
       }}
     >
-      <div className="nerv-scroll-thin max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-[28px] border border-white/[0.12] bg-[#1C1C1E]/95 shadow-2xl backdrop-blur-2xl">
+      <div className="nerv-scroll-thin max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-[28px] border border-strong bg-panel shadow-panel backdrop-blur-2xl">
         {/* Cover Picture */}
         <div
           className="relative h-32 w-full overflow-hidden transition-all"
@@ -194,14 +194,14 @@ export function ProfileModal({
               className="absolute inset-0 h-full w-full object-cover"
             />
           )}
-          <div className="absolute inset-0 bg-gradient-to-t from-[#1C1C1E]/75 via-transparent to-black/20" />
+          <div className="absolute inset-0 bg-gradient-to-t from-panel/75 via-transparent to-black/20" />
 
           <button
             type="button"
             onClick={onClose}
             disabled={busy}
             aria-label="Close profile settings"
-            className="absolute right-3.5 top-3.5 flex h-8 w-8 items-center justify-center rounded-full bg-black/45 text-white/90 backdrop-blur-md transition hover:bg-black/70 hover:text-white disabled:opacity-50"
+            className="absolute right-3.5 top-3.5 flex h-8 w-8 items-center justify-center rounded-full bg-black/45 text-white/90 backdrop-blur-md transition hover:bg-overlay hover:text-white disabled:opacity-50"
           >
             <X className="h-4 w-4" />
           </button>
@@ -225,7 +225,7 @@ export function ProfileModal({
               <button
                 type="button"
                 onClick={() => setBannerUrl(null)}
-                className="rounded-full bg-black/50 px-3 py-1.5 text-[11px] font-medium text-white/90 backdrop-blur-md transition hover:bg-[#FF453A]/80 hover:text-white"
+                className="rounded-full bg-black/50 px-3 py-1.5 text-[11px] font-medium text-white/90 backdrop-blur-md transition hover:bg-danger/80 hover:text-white"
               >
                 Remove
               </button>
@@ -256,7 +256,7 @@ export function ProfileModal({
           {/* Profile Picture */}
           <div className="-mt-9 mb-3 flex items-end justify-between gap-2">
             <div className="relative">
-              <div className="rounded-full bg-[#1C1C1E] p-1 shadow-lg">
+              <div className="rounded-full bg-panel p-1 shadow-lg">
                 <Avatar
                   name={displayName || profile.username}
                   color={avatarColor}
@@ -264,7 +264,7 @@ export function ProfileModal({
                   size="lg"
                   online
                   showStatus
-                  ringColor="#1C1C1E"
+                  ringColor="var(--bg-panel)"
                 />
               </div>
               <button
@@ -273,7 +273,7 @@ export function ProfileModal({
                 onClick={() => avatarInputRef.current?.click()}
                 title="Change profile picture"
                 aria-label="Change profile picture"
-                className="absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full border-2 border-[#1C1C1E] bg-[#0A84FF] text-white shadow-md transition hover:bg-[#0071E3] disabled:opacity-60"
+                className="absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full border-2 border-panel bg-accent text-white shadow-md transition hover:bg-accent-deep disabled:opacity-60"
               >
                 {uploadingAvatar ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -287,7 +287,7 @@ export function ProfileModal({
               type="button"
               onClick={onSignOut}
               disabled={busy}
-              className="mb-1 inline-flex items-center gap-1.5 rounded-full bg-[#FF453A]/15 px-3.5 py-1.5 text-xs font-medium text-[#FF8A82] transition hover:bg-[#FF453A] hover:text-white disabled:opacity-50"
+              className="mb-1 inline-flex items-center gap-1.5 rounded-full bg-danger-soft px-3.5 py-1.5 text-xs font-medium text-danger-text transition hover:bg-danger hover:text-white disabled:opacity-50"
             >
               <LogOut className="h-3.5 w-3.5" />
               Log Out
@@ -299,23 +299,23 @@ export function ProfileModal({
               <button
                 type="button"
                 onClick={() => setAvatarUrl(null)}
-                className="text-[11px] font-medium text-[#8E8E93] transition hover:text-[#FF8A82]"
+                className="text-[11px] font-medium text-muted transition hover:text-danger-text"
               >
                 Remove profile photo
               </button>
             )}
             {uploadingAvatar && (
-              <span className="text-[11px] text-[#64B5FF]">
+              <span className="text-[11px] text-accent-soft">
                 Uploading profile photo…
               </span>
             )}
           </div>
 
-          <div className="mb-4 rounded-2xl border border-white/[0.06] bg-[#141416]/80 px-3.5 py-2.5">
-            <p className="text-base font-bold text-[#F5F5F7]">
+          <div className="mb-4 rounded-2xl border border-subtle bg-elevated/80 px-3.5 py-2.5">
+            <p className="text-base font-bold text-primary">
               {displayName || profile.username}
             </p>
-            <p className="text-xs text-[#8E8E93]">
+            <p className="text-xs text-muted">
               @{profile.username} • {email}
             </p>
           </div>
@@ -325,7 +325,7 @@ export function ProfileModal({
           <div>
             <label
               htmlFor="profile-display-name"
-              className="mb-1.5 block text-xs font-medium text-[#AEAEB2]"
+              className="mb-1.5 block text-xs font-medium text-secondary"
             >
               Display Name
             </label>
@@ -335,14 +335,14 @@ export function ProfileModal({
               maxLength={32}
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
-              className="w-full rounded-xl border border-white/[0.08] bg-[#141416] px-3.5 py-2.5 text-sm text-[#F5F5F7] outline-none transition focus:border-[#0A84FF]"
+              className="w-full rounded-xl border border-subtle bg-input px-3.5 py-2.5 text-sm text-primary outline-none transition focus:border-accent"
             />
           </div>
 
           <div>
             <label
               htmlFor="profile-bio"
-              className="mb-1.5 block text-xs font-medium text-[#AEAEB2]"
+              className="mb-1.5 block text-xs font-medium text-secondary"
             >
               Bio
             </label>
@@ -353,18 +353,18 @@ export function ProfileModal({
               value={bio}
               onChange={(e) => setBio(e.target.value)}
               placeholder="Tell your friends a little about yourself..."
-              className="w-full resize-none rounded-xl border border-white/[0.08] bg-[#141416] px-3.5 py-2.5 text-sm text-[#F5F5F7] placeholder-[#636366] outline-none transition focus:border-[#0A84FF]"
+              className="w-full resize-none rounded-xl border border-subtle bg-input px-3.5 py-2.5 text-sm text-primary placeholder-faint outline-none transition focus:border-accent"
             />
-            <p className="mt-1 text-right text-[10px] text-[#636366]">
+            <p className="mt-1 text-right text-[10px] text-faint">
               {bio.length}/240
             </p>
           </div>
 
           <div>
-            <span className="mb-2 block text-xs font-medium text-[#AEAEB2]">
+            <span className="mb-2 block text-xs font-medium text-secondary">
               Avatar Color
             </span>
-            <p className="mb-2 text-[11px] text-[#636366]">
+            <p className="mb-2 text-[11px] text-faint">
               Used as the fallback background when no cover photo is set.
             </p>
             <div className="flex flex-wrap gap-2.5">
@@ -378,7 +378,7 @@ export function ProfileModal({
                     aria-label={`Pick avatar color ${color}`}
                     className={`h-8 w-8 rounded-full transition ${
                       selected
-                        ? "scale-110 ring-2 ring-white ring-offset-2 ring-offset-[#1C1C1E]"
+                        ? "scale-110 ring-2 ring-strong ring-offset-2 ring-offset-panel dark:ring-white"
                         : "opacity-80 hover:opacity-100"
                     }`}
                     style={{ backgroundColor: color }}
@@ -391,25 +391,25 @@ export function ProfileModal({
           {error && (
             <div
               role="alert"
-              className="rounded-xl border border-[#FF453A]/35 bg-[#FF453A]/15 px-3 py-2 text-xs text-[#FF8A82]"
+              className="rounded-xl border border-danger/35 bg-danger-soft px-3 py-2 text-xs text-danger-text"
             >
               {error}
             </div>
           )}
 
-          <div className="-mx-5 -mb-5 flex items-center justify-end gap-2 border-t border-white/[0.06] bg-[#161618] px-5 py-3.5">
+          <div className="-mx-5 -mb-5 flex items-center justify-end gap-2 border-t border-subtle bg-elevated px-5 py-3.5">
             <button
               type="button"
               disabled={busy}
               onClick={onClose}
-              className="rounded-full px-4 py-2 text-sm font-medium text-[#AEAEB2] transition hover:text-[#F5F5F7] disabled:opacity-50"
+              className="rounded-full px-4 py-2 text-sm font-medium text-secondary transition hover:text-primary disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={busy}
-              className="inline-flex items-center gap-2 rounded-full bg-gradient-to-b from-[#0A84FF] to-[#0066CC] px-5 py-2 text-sm font-semibold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-full bg-accent dark:bg-gradient-to-b dark:from-accent dark:to-accent-deep px-5 py-2 text-sm font-semibold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {saving && <Loader2 className="h-4 w-4 animate-spin" />}
               Save Changes

@@ -20,8 +20,7 @@ interface VoiceRoomProps {
   onLeave: () => void;
 }
 
-const DOCK_CLASSES =
-  "shrink-0 border-t border-white/[0.08] bg-[#141416]/95 px-3 py-2.5";
+const DOCK_CLASSES = "shrink-0 border-t border-subtle bg-dock px-3 py-2.5";
 
 function colorForIdentity(identity: string): string {
   let hash = 0;
@@ -36,7 +35,7 @@ function LeaveButton({ onLeave }: { onLeave: () => void }) {
     <button
       type="button"
       onClick={onLeave}
-      className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#FF453A] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-[#D73A31]"
+      className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-danger px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-danger-hover"
     >
       <PhoneOff className="h-3.5 w-3.5" />
       Leave
@@ -86,7 +85,7 @@ export function VoiceRoom({ channelId, channelName, onLeave }: VoiceRoomProps) {
     return (
       <div className={DOCK_CLASSES}>
         <div className="flex items-center justify-between gap-2">
-          <p className="min-w-0 truncate text-xs text-[#FF8A82]">
+          <p className="min-w-0 truncate text-xs text-danger-text">
             {error ?? "Voice is not configured — set NEXT_PUBLIC_LIVEKIT_URL."}
           </p>
           <LeaveButton onLeave={onLeave} />
@@ -99,8 +98,8 @@ export function VoiceRoom({ channelId, channelName, onLeave }: VoiceRoomProps) {
     return (
       <div className={DOCK_CLASSES}>
         <div className="flex items-center justify-between gap-2">
-          <p className="flex min-w-0 items-center gap-2 text-xs text-[#AEAEB2]">
-            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#0A84FF]" />
+          <p className="flex min-w-0 items-center gap-2 text-xs text-secondary">
+            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-accent" />
             <span className="truncate">Joining {channelName}…</span>
           </p>
           <LeaveButton onLeave={onLeave} />
@@ -142,17 +141,17 @@ function VoiceBar({
       <div className="flex items-center justify-between gap-2">
         {/* Room label */}
         <div className="flex min-w-0 items-center gap-2">
-          <span className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#30D158]/15">
-            <Volume2 className="h-3.5 w-3.5 text-[#30D158]" />
+          <span className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-voice-active">
+            <Volume2 className="h-3.5 w-3.5 text-online" />
             {isConnected && (
-              <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[#30D158]" />
+              <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-online" />
             )}
           </span>
           <div className="min-w-0 leading-tight">
-            <p className="truncate text-xs font-semibold text-[#F5F5F7]">
+            <p className="truncate text-xs font-semibold text-primary">
               {channelName}
             </p>
-            <p className="truncate text-[11px] text-[#30D158]">
+            <p className="truncate text-[11px] text-online">
               {isConnected ? `${participants.length} in room` : "Connecting…"}
             </p>
           </div>
@@ -175,8 +174,8 @@ function VoiceBar({
             }
             className={`rounded-full p-1.5 transition ${
               isMicrophoneEnabled
-                ? "text-[#AEAEB2] hover:bg-white/[0.08] hover:text-[#F5F5F7]"
-                : "bg-[#FF453A]/20 text-[#FF8A82] hover:bg-[#FF453A]/30"
+                ? "text-secondary hover:bg-hover-strong hover:text-primary"
+                : "bg-danger/20 text-danger-text hover:bg-danger/30"
             }`}
           >
             {isMicrophoneEnabled ? (
@@ -193,7 +192,7 @@ function VoiceBar({
             }}
             title="Leave voice"
             aria-label="Leave voice"
-            className="rounded-full bg-[#FF453A]/15 p-1.5 text-[#FF8A82] transition hover:bg-[#FF453A]/30"
+            className="rounded-full bg-danger/15 p-1.5 text-danger-text transition hover:bg-danger/30"
           >
             <PhoneOff className="h-4 w-4" />
           </button>
@@ -202,7 +201,7 @@ function VoiceBar({
 
       {/* Participants */}
       {participants.length > 0 && (
-        <div className="nerv-scroll-thin mt-2 flex max-h-24 flex-wrap items-center gap-x-2.5 gap-y-1.5 overflow-y-auto border-t border-white/[0.05] pt-2">
+        <div className="nerv-scroll-thin mt-2 flex max-h-24 flex-wrap items-center gap-x-2.5 gap-y-1.5 overflow-y-auto border-t border-subtle pt-2">
           {participants.map((participant) => (
             <ParticipantChip
               key={participant.identity}
@@ -230,7 +229,7 @@ function ParticipantChip({
     <div className="flex shrink-0 items-center gap-1.5" title={name}>
       <span
         className={`flex rounded-full ring-2 transition ${
-          isSpeaking ? "ring-[#30D158]" : "ring-transparent"
+          isSpeaking ? "ring-online" : "ring-transparent"
         }`}
       >
         <Avatar
@@ -239,9 +238,9 @@ function ParticipantChip({
           size="xs"
         />
       </span>
-      <span className="max-w-24 truncate text-[11px] text-[#AEAEB2]">
+      <span className="max-w-24 truncate text-[11px] text-secondary">
         {name}
-        {isSelf && <span className="text-[#636366]"> (you)</span>}
+        {isSelf && <span className="text-faint"> (you)</span>}
       </span>
     </div>
   );

@@ -106,8 +106,8 @@ export function RoomInfoSheet({
         data-room-info-menu={isMenuOpen ? "true" : undefined}
         className={`group relative flex items-center gap-1 rounded-2xl transition ${
           isSelected
-            ? "bg-white/[0.1] ring-1 ring-[#0A84FF]/35"
-            : "hover:bg-white/[0.06]"
+            ? "bg-hover-strong ring-1 ring-accent/35"
+            : "hover:bg-hover"
         } ${isOnline ? "" : "opacity-65 hover:opacity-100"}`}
       >
         <button
@@ -126,20 +126,20 @@ export function RoomInfoSheet({
             size="md"
             online={isOnline}
             showStatus
-            ringColor="#1C1C1E"
+            ringColor="var(--bg-panel)"
           />
           <div className="min-w-0 flex-1 leading-tight">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="truncate text-[14px] font-semibold text-[#F5F5F7]">
+              <span className="truncate text-[14px] font-semibold text-primary">
                 {displayName}
               </span>
               {isSelf && (
-                <span className="text-[11px] font-normal text-[#8E8E93]">
+                <span className="text-[11px] font-normal text-muted">
                   (you)
                 </span>
               )}
               {isMemberAdmin && (
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#0A84FF]/25 bg-[#0A84FF]/12 px-2 py-0.5 text-[10px] font-medium text-[#7CC0FF]">
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-accent/25 bg-active px-2 py-0.5 text-[10px] font-medium text-accent">
                   <Shield className="h-2.5 w-2.5" />
                   Admin
                 </span>
@@ -148,12 +148,12 @@ export function RoomInfoSheet({
             <p
               className={`mt-0.5 flex items-center gap-1 truncate text-[12px] ${
                 voiceChannelName
-                  ? "text-[#66E383]"
+                  ? "text-online-soft"
                   : bioText
-                    ? "text-[#AEAEB2]"
+                    ? "text-secondary"
                     : isOnline
-                      ? "text-[#8E8E93]"
-                      : "text-[#636366]"
+                      ? "text-muted"
+                      : "text-faint"
               }`}
             >
               {voiceChannelName && (
@@ -162,7 +162,7 @@ export function RoomInfoSheet({
               <span className="truncate">{subtext}</span>
             </p>
           </div>
-          <ChevronRight className="h-4 w-4 shrink-0 text-[#636366] opacity-0 transition group-hover:opacity-100" />
+          <ChevronRight className="h-4 w-4 shrink-0 text-faint opacity-0 transition group-hover:opacity-100" />
         </button>
 
         {isAdmin && (onAdminRename || onAdminKick) && (
@@ -176,9 +176,9 @@ export function RoomInfoSheet({
               aria-label={`Manage ${displayName}`}
               aria-expanded={isMenuOpen}
               title={`Manage ${displayName}`}
-              className={`rounded-full p-1 text-[#8E8E93] transition hover:bg-white/[0.1] hover:text-[#F5F5F7] ${
+              className={`rounded-full p-1 text-muted transition hover:bg-hover-strong hover:text-primary ${
                 isMenuOpen
-                  ? "bg-white/[0.1] text-[#F5F5F7] opacity-100"
+                  ? "bg-hover-strong text-primary opacity-100"
                   : "opacity-0 group-hover:opacity-100 focus:opacity-100"
               }`}
             >
@@ -188,7 +188,7 @@ export function RoomInfoSheet({
             {isMenuOpen && (
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="absolute right-0 top-full z-30 mt-1 w-48 overflow-hidden rounded-xl border border-white/10 bg-[#2C2C2E] p-1 shadow-2xl backdrop-blur-xl"
+                className="absolute right-0 top-full z-30 mt-1 w-48 overflow-hidden rounded-xl border border-strong bg-panel p-1 shadow-2xl backdrop-blur-xl"
               >
                 {onAdminRename && (
                   <button
@@ -197,9 +197,9 @@ export function RoomInfoSheet({
                       setOpenMenuId(null);
                       onAdminRename(member);
                     }}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#F5F5F7] transition hover:bg-white/[0.08]"
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-primary transition hover:bg-hover-strong"
                   >
-                    <Pencil className="h-3.5 w-3.5 text-[#0A84FF]" />
+                    <Pencil className="h-3.5 w-3.5 text-accent" />
                     Change Display Name
                   </button>
                 )}
@@ -210,7 +210,7 @@ export function RoomInfoSheet({
                       setOpenMenuId(null);
                       onAdminKick(member);
                     }}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#FF8A82] transition hover:bg-[#FF453A]/15"
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-danger-text transition hover:bg-danger-soft"
                   >
                     <UserX className="h-3.5 w-3.5" />
                     Kick / Remove Member
@@ -226,7 +226,7 @@ export function RoomInfoSheet({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 backdrop-blur-md sm:p-4"
+      className="fixed inset-0 z-50 flex justify-end gap-[10px] bg-overlay p-[10px] backdrop-blur-md"
       role="dialog"
       aria-modal="true"
       aria-label="Room info and members"
@@ -234,13 +234,13 @@ export function RoomInfoSheet({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[88dvh] w-full max-w-md flex-col overflow-hidden rounded-[28px] border border-white/[0.12] bg-[#1C1C1E]/95 shadow-[0_24px_80px_rgba(0,0,0,0.6)] backdrop-blur-2xl">
+      <div className="flex h-full w-full max-w-md flex-col overflow-hidden rounded-2xl border border-strong bg-panel shadow-panel backdrop-blur-2xl">
         {/* Room Info Cover */}
         <div
           className="relative h-28 shrink-0 overflow-hidden"
           style={{ background: getCoverGradient("#0A84FF") }}
         >
-          <div className="absolute inset-0 bg-gradient-to-t from-[#1C1C1E] via-transparent to-black/10" />
+          <div className="absolute inset-0 bg-gradient-to-t from-panel via-transparent to-black/10" />
           <button
             type="button"
             onClick={onClose}
@@ -250,10 +250,10 @@ export function RoomInfoSheet({
             <X className="h-4 w-4" />
           </button>
           <div className="absolute bottom-3 left-5 right-5">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/65">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/80">
               Room Info
             </p>
-            <h2 className="mt-0.5 truncate text-xl font-bold tracking-tight text-[#F5F5F7]">
+            <h2 className="mt-0.5 truncate text-xl font-bold tracking-tight text-primary">
               #{channelName ?? "rooms"}
             </h2>
           </div>
@@ -262,27 +262,27 @@ export function RoomInfoSheet({
         {/* Room Summary */}
         <div className="shrink-0 px-5 pb-4 pt-1">
           {channelTopic && (
-            <p className="text-xs leading-relaxed text-[#AEAEB2]">
+            <p className="text-xs leading-relaxed text-secondary">
               {channelTopic}
             </p>
           )}
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-3 py-1 text-[11px] font-medium text-[#E5E5EA]">
-              <Users className="h-3 w-3 text-[#AEAEB2]" />
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-hover px-3 py-1 text-[11px] font-medium text-body">
+              <Users className="h-3 w-3 text-secondary" />
               {totalCount} {totalCount === 1 ? "member" : "members"}
             </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#30D158]/12 px-3 py-1 text-[11px] font-medium text-[#66E383]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#30D158]" />
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-voice-active px-3 py-1 text-[11px] font-medium text-online-soft">
+              <span className="h-1.5 w-1.5 rounded-full bg-online" />
               {onlineMembers.length} online
             </span>
             {onCopyInvite && (
               <button
                 type="button"
                 onClick={onCopyInvite}
-                className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.04] px-3 py-1 text-[11px] font-medium text-[#AEAEB2] transition hover:bg-white/[0.1] hover:text-[#F5F5F7]"
+                className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-subtle bg-hover px-3 py-1 text-[11px] font-medium text-secondary transition hover:bg-hover-strong hover:text-primary"
               >
                 {inviteCopied ? (
-                  <Check className="h-3 w-3 text-[#30D158]" />
+                  <Check className="h-3 w-3 text-online" />
                 ) : (
                   <Link2 className="h-3 w-3" />
                 )}
@@ -293,16 +293,16 @@ export function RoomInfoSheet({
         </div>
 
         {/* Online first, then Offline */}
-        <div className="nerv-scroll-thin flex-1 overflow-y-auto border-t border-white/[0.08] px-3 py-3">
+        <div className="nerv-scroll-thin flex-1 overflow-y-auto border-t border-subtle px-3 py-3">
           <section>
             <div className="mb-1.5 flex items-center gap-2 px-2.5">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#30D158]" />
-              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#8E8E93]">
+              <span className="h-1.5 w-1.5 rounded-full bg-online" />
+              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted">
                 Online — {onlineMembers.length}
               </h3>
             </div>
             {onlineMembers.length === 0 ? (
-              <p className="px-2.5 py-2 text-xs text-[#636366]">
+              <p className="px-2.5 py-2 text-xs text-faint">
                 No one online right now.
               </p>
             ) : (
@@ -313,10 +313,10 @@ export function RoomInfoSheet({
           </section>
 
           {offlineMembers.length > 0 && (
-            <section className="mt-4 border-t border-white/[0.06] pt-3">
+            <section className="mt-4 border-t border-subtle pt-3">
               <div className="mb-1.5 flex items-center gap-2 px-2.5">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#636366]" />
-                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#636366]">
+                <span className="h-1.5 w-1.5 rounded-full bg-faint" />
+                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-faint">
                   Offline — {offlineMembers.length}
                 </h3>
               </div>
