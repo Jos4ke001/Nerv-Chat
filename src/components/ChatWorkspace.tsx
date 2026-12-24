@@ -352,7 +352,10 @@ export function ChatWorkspace({
 
     globalChannel
       .on("presence", { event: "sync" }, () => {
-        const state = globalChannel.presenceState<PresenceMember>();
+        const state = globalChannel.presenceState() as Record<
+          string,
+          PresenceMember[]
+        >;
         const online = new Set<string>(Object.keys(state));
         online.add(profile.id);
         setOnlineUserIds(online);
