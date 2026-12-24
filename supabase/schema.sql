@@ -40,6 +40,11 @@ alter table public.channels
   add column if not exists type text not null default 'text'
   check (type in ('text','voice'));
 
+-- 2c. Admin wallpaper & outgoing bubble color per channel — safe to re-run
+alter table public.channels
+  add column if not exists background_url text,
+  add column if not exists accent_color text;
+
 -- 3. Messages table
 create table if not exists public.messages (
   id uuid primary key default gen_random_uuid(),
@@ -107,10 +112,27 @@ create index if not exists messages_channel_created_at_idx
 create index if not exists messages_user_id_idx
   on public.messages (user_id);
 
+-- 3c. Emoji tapback reactions
+create table if not exists public.message_reactions (
+  id uuid primary key default gen_random_uuid(),
+  message_id uuid not null references public.messages (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  emoji text not null check (char_length(emoji) <= 16),
+  created_at timestamptz not null default now(),
+  constraint message_reactions_unique unique (message_id, user_id, emoji)
+);
+
+create index if not exists message_reactions_message_id_idx
+  on public.message_reactions (message_id);
+
+-- Include all old columns in Realtime DELETE payloads
+alter table public.message_reactions replica identity full;
+
 -- 4. Enable Row Level Security (RLS)
 alter table public.profiles enable row level security;
 alter table public.channels enable row level security;
 alter table public.messages enable row level security;
+alter table public.message_reactions enable row level security;
 
 -- Profiles policies
 drop policy if exists "Authenticated users can view profiles" on public.profiles;
@@ -234,6 +256,25 @@ create policy "Users can delete own messages"
   to authenticated
   using ((select auth.uid()) = user_id);
 
+-- Message reactions policies
+drop policy if exists "Authenticated users can view reactions" on public.message_reactions;
+create policy "Authenticated users can view reactions"
+  on public.message_reactions for select
+  to authenticated
+  using (true);
+
+drop policy if exists "Users can add own reactions" on public.message_reactions;
+create policy "Users can add own reactions"
+  on public.message_reactions for insert
+  to authenticated
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "Users can remove own reactions" on public.message_reactions;
+create policy "Users can remove own reactions"
+  on public.message_reactions for delete
+  to authenticated
+  using ((select auth.uid()) = user_id);
+
 -- 5. Automatically create a profile when someone signs up
 create or replace function public.handle_new_user()
 returns trigger
@@ -333,6 +374,16 @@ begin
       and tablename = 'profiles'
   ) then
     alter publication supabase_realtime add table public.profiles;
+  end if;
+
+  if not exists (
+    select 1
+    from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'message_reactions'
+  ) then
+    alter publication supabase_realtime add table public.message_reactions;
   end if;
 end $$;
 

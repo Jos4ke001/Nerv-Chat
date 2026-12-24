@@ -9,6 +9,7 @@ import {
   useSyncExternalStore,
   type ChangeEvent,
   type ClipboardEvent,
+  type CSSProperties,
   type DragEvent,
   type FormEvent,
   type KeyboardEvent,
@@ -30,10 +31,14 @@ import {
   Menu,
   MessageCircle,
   MoreHorizontal,
+  Paintbrush,
   Paperclip,
   Pencil,
   Plus,
   Settings,
+  Shield,
+  ShieldOff,
+  Smile,
   Trash2,
   Users,
   UserX,
@@ -44,19 +49,25 @@ import { createClient } from "@/lib/supabase/client";
 import type {
   Channel,
   ChatMessage,
+  MessageReaction,
   PresenceMember,
   Profile,
 } from "@/types/chat";
 import {
+  ACCEPT_IMAGE_STRING,
   ACCEPT_MEDIA_STRING,
+  CHAT_BUBBLE_COLORS,
   formatCompactTime,
   formatDateDivider,
   formatFileSize,
+  getBubbleTextColor,
   getDisplayName,
   getMediaExtension,
   isSameDay,
   slugifyChannelName,
+  TAPBACK_EMOJIS,
   validateMediaFile,
+  validateProfileImage,
   type MediaAttachmentType,
 } from "@/lib/utils";
 import { Avatar } from "./Avatar";
@@ -99,6 +110,31 @@ function getServerStandaloneSnapshot(): boolean {
   return false;
 }
 
+function groupReactions(
+  reactions: MessageReaction[],
+  currentUserId: string
+): { emoji: string; count: number; mine: boolean }[] {
+  const grouped = new Map<
+    string,
+    { emoji: string; count: number; mine: boolean }
+  >();
+  for (const reaction of reactions) {
+    const entry = grouped.get(reaction.emoji) ?? {
+      emoji: reaction.emoji,
+      count: 0,
+      mine: false,
+    };
+    entry.count += 1;
+    if (reaction.user_id === currentUserId) entry.mine = true;
+    grouped.set(reaction.emoji, entry);
+  }
+  return Array.from(grouped.values()).sort((a, b) => {
+    const ia = (TAPBACK_EMOJIS as readonly string[]).indexOf(a.emoji);
+    const ib = (TAPBACK_EMOJIS as readonly string[]).indexOf(b.emoji);
+    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+  });
+}
+
 export function ChatWorkspace({
   initialProfile,
   userEmail,
@@ -116,6 +152,9 @@ export function ChatWorkspace({
   >(null);
   const [messagesByChannel, setMessagesByChannel] = useState<
     Record<string, ChatMessage[]>
+  >({});
+  const [reactionsByMessage, setReactionsByMessage] = useState<
+    Record<string, MessageReaction[]>
   >({});
   const [unreadChannels, setUnreadChannels] = useState<Set<string>>(new Set());
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(
@@ -181,6 +220,19 @@ export function ChatWorkspace({
   const [savingMemberRename, setSavingMemberRename] = useState(false);
   const [memberToKick, setMemberToKick] = useState<Profile | null>(null);
   const [kickingMember, setKickingMember] = useState(false);
+  const [togglingRoleId, setTogglingRoleId] = useState<string | null>(null);
+
+  // Admin: channel appearance (wallpaper + bubble color)
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
+  const wallpaperInputRef = useRef<HTMLInputElement | null>(null);
+  const [uploadingWallpaper, setUploadingWallpaper] = useState(false);
+  const [savingChannelAppearance, setSavingChannelAppearance] =
+    useState(false);
+
+  // Emoji tapback reactions
+  const [openReactionPickerId, setOpenReactionPickerId] = useState<
+    string | null
+  >(null);
   const [showInstallTip, setShowInstallTip] = useState(false);
   const [inviteCopied, setInviteCopied] = useState(false);
   const [showJumpButton, setShowJumpButton] = useState(false);
@@ -489,6 +541,28 @@ export function ChatWorkspace({
       }
 
       const ordered = ((data ?? []) as ChatMessage[]).reverse();
+      const messageIds = ordered.map((m) => m.id);
+
+      const { data: reactionData } =
+        messageIds.length > 0
+          ? await supabase
+              .from("message_reactions")
+              .select("*")
+              .in("message_id", messageIds)
+          : { data: [] };
+
+      if (!active) return;
+
+      if (reactionData) {
+        const grouped: Record<string, MessageReaction[]> = {};
+        for (const reaction of reactionData as MessageReaction[]) {
+          const list = grouped[reaction.message_id] ?? [];
+          list.push(reaction);
+          grouped[reaction.message_id] = list;
+        }
+        setReactionsByMessage((prev) => ({ ...prev, ...grouped }));
+      }
+
       setMessagesByChannel((prev) => ({
         ...prev,
         [channelId]: ordered,
@@ -623,6 +697,68 @@ export function ChatWorkspace({
               const filtered = list.filter((m) => m.id !== deletedId);
               if (filtered.length !== list.length) changed = true;
               next[cid] = filtered;
+            }
+            return changed ? next : prev;
+          });
+          setReactionsByMessage((prev) => {
+            if (!prev[deletedId]) return prev;
+            const next = { ...prev };
+            delete next[deletedId];
+            return next;
+          });
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "message_reactions" },
+        (payload: { new: Record<string, unknown> }) => {
+          const incoming = payload.new as unknown as MessageReaction;
+          setReactionsByMessage((prev) => {
+            const existing = prev[incoming.message_id] ?? [];
+            if (existing.some((r) => r.id === incoming.id)) return prev;
+            return {
+              ...prev,
+              [incoming.message_id]: [...existing, incoming],
+            };
+          });
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "message_reactions" },
+        (payload: { new: Record<string, unknown> }) => {
+          const updated = payload.new as unknown as MessageReaction;
+          setReactionsByMessage((prev) => {
+            const existing = prev[updated.message_id] ?? [];
+            return {
+              ...prev,
+              [updated.message_id]: existing.map((r) =>
+                r.id === updated.id ? updated : r
+              ),
+            };
+          });
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "DELETE", schema: "public", table: "message_reactions" },
+        (payload: { old: Record<string, unknown> }) => {
+          const deletedId = String(payload.old.id ?? "");
+          const messageId = String(payload.old.message_id ?? "");
+          if (!deletedId) return;
+          setReactionsByMessage((prev) => {
+            if (messageId && prev[messageId]) {
+              return {
+                ...prev,
+                [messageId]: prev[messageId].filter((r) => r.id !== deletedId),
+              };
+            }
+            let changed = false;
+            const next: Record<string, MessageReaction[]> = {};
+            for (const [mid, list] of Object.entries(prev)) {
+              const filtered = list.filter((r) => r.id !== deletedId);
+              if (filtered.length !== list.length) changed = true;
+              next[mid] = filtered;
             }
             return changed ? next : prev;
           });
@@ -965,6 +1101,12 @@ export function ChatWorkspace({
         ),
       }));
     }
+    setReactionsByMessage((prev) => {
+      if (!prev[messageId]) return prev;
+      const next = { ...prev };
+      delete next[messageId];
+      return next;
+    });
     setConfirmDeleteId(null);
   };
 
@@ -1208,6 +1350,254 @@ export function ChatWorkspace({
     showToast(`Removed ${getDisplayName(target)} from the server`);
   };
 
+  // Admin: Promote / demote a member
+  const handleToggleMemberRole = async (member: Profile) => {
+    if (!isAdmin || togglingRoleId) return;
+    const nextRole = member.role === "admin" ? "member" : "admin";
+
+    if (
+      nextRole === "member" &&
+      member.id === profile.id &&
+      profiles.filter((p) => p.role === "admin").length <= 1
+    ) {
+      setOpenMemberMenuId(null);
+      showToast("At least one admin must remain.", "error");
+      return;
+    }
+
+    setOpenMemberMenuId(null);
+    setTogglingRoleId(member.id);
+    const { data, error } = await supabase
+      .from("profiles")
+      .update({ role: nextRole })
+      .eq("id", member.id)
+      .select()
+      .single();
+    setTogglingRoleId(null);
+
+    if (error) {
+      setChatError(`Could not update role: ${error.message}`);
+      showToast(`Could not update role: ${error.message}`, "error");
+      return;
+    }
+
+    if (data) {
+      const updated = data as Profile;
+      setProfiles((prev) =>
+        prev.map((p) => (p.id === updated.id ? updated : p))
+      );
+      if (updated.id === profile.id) {
+        onProfileUpdated(updated);
+      }
+      showToast(
+        updated.role === "admin"
+          ? `${getDisplayName(updated)} is now an admin`
+          : `${getDisplayName(updated)} is now a member`
+      );
+    }
+  };
+
+  // Admin: persist wallpaper / outgoing bubble color on a channel
+  const updateChannelAppearance = async (
+    channelId: string,
+    updates: { background_url?: string | null; accent_color?: string | null }
+  ): Promise<boolean> => {
+    const { data, error } = await supabase
+      .from("channels")
+      .update(updates)
+      .eq("id", channelId)
+      .select()
+      .single();
+
+    if (error) {
+      showToast(`Could not save room appearance: ${error.message}`, "error");
+      return false;
+    }
+
+    if (data) {
+      const updated = data as Channel;
+      setChannels((prev) =>
+        prev.map((c) => (c.id === updated.id ? { ...c, ...updated } : c))
+      );
+    }
+    return true;
+  };
+
+  const removeWallpaperObject = (url: string | null | undefined) => {
+    if (!url) return;
+    const marker = `/object/public/chat-media/${profile.id}/wallpaper/`;
+    const index = url.indexOf(marker);
+    if (index === -1) return;
+    const path = url.slice(index + marker.length);
+    if (path) void supabase.storage.from("chat-media").remove([path]);
+  };
+
+  const handleWallpaperUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !activeChannelId || uploadingWallpaper) return;
+
+    const validation = validateProfileImage(file);
+    if (!validation.ok) {
+      showToast(validation.error, "error");
+      return;
+    }
+
+    setUploadingWallpaper(true);
+    const uniqueId =
+      typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    const path = `${profile.id}/wallpaper/${activeChannelId}/${uniqueId}.${getMediaExtension(
+      file
+    )}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from("chat-media")
+      .upload(path, file, {
+        contentType: file.type,
+        cacheControl: "3600",
+        upsert: false,
+      });
+    setUploadingWallpaper(false);
+
+    if (uploadError) {
+      showToast(`Wallpaper upload failed: ${uploadError.message}`, "error");
+      return;
+    }
+
+    const { data: publicData } = supabase.storage
+      .from("chat-media")
+      .getPublicUrl(path);
+    const previousUrl = activeChannel?.background_url;
+    const saved = await updateChannelAppearance(activeChannelId, {
+      background_url: publicData.publicUrl,
+    });
+
+    if (!saved) {
+      await supabase.storage.from("chat-media").remove([path]);
+      return;
+    }
+
+    removeWallpaperObject(previousUrl);
+    showToast("Chat wallpaper updated");
+  };
+
+  const handleRemoveWallpaper = async () => {
+    if (!activeChannelId || !activeChannel?.background_url) return;
+    const previousUrl = activeChannel.background_url;
+    setSavingChannelAppearance(true);
+    const saved = await updateChannelAppearance(activeChannelId, {
+      background_url: null,
+    });
+    setSavingChannelAppearance(false);
+    if (!saved) return;
+    removeWallpaperObject(previousUrl);
+    showToast("Wallpaper removed");
+  };
+
+  const handleSelectBubbleColor = async (color: string) => {
+    if (!activeChannelId || savingChannelAppearance) return;
+    if (activeChannel?.accent_color === color) return;
+    setSavingChannelAppearance(true);
+    const saved = await updateChannelAppearance(activeChannelId, {
+      accent_color: color,
+    });
+    setSavingChannelAppearance(false);
+    if (saved) showToast("Bubble color updated");
+  };
+
+  // Emoji tapback reactions (optimistic + Realtime synced)
+  const handleToggleReaction = async (messageId: string, emoji: string) => {
+    const existing = (reactionsByMessage[messageId] ?? []).find(
+      (r) => r.user_id === profile.id && r.emoji === emoji
+    );
+    const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const optimistic: MessageReaction = {
+      id: existing ? existing.id : tempId,
+      message_id: messageId,
+      user_id: profile.id,
+      emoji,
+      created_at: new Date().toISOString(),
+    };
+
+    setReactionsByMessage((prev) => {
+      const list = prev[messageId] ?? [];
+      return {
+        ...prev,
+        [messageId]: existing
+          ? list.filter((r) => r.id !== existing.id)
+          : [...list, optimistic],
+      };
+    });
+
+    if (existing) {
+      const { error } = await supabase
+        .from("message_reactions")
+        .delete()
+        .eq("id", existing.id);
+      if (error) {
+        setReactionsByMessage((prev) => ({
+          ...prev,
+          [messageId]: [
+            ...(prev[messageId] ?? []).filter((r) => r.id !== existing.id),
+            existing,
+          ],
+        }));
+        showToast(`Could not remove reaction: ${error.message}`, "error");
+      }
+      return;
+    }
+
+    const { data, error } = await supabase
+      .from("message_reactions")
+      .insert({
+        message_id: messageId,
+        user_id: profile.id,
+        emoji,
+      })
+      .select()
+      .single();
+
+    if (error) {
+      setReactionsByMessage((prev) => ({
+        ...prev,
+        [messageId]: (prev[messageId] ?? []).filter((r) => r.id !== tempId),
+      }));
+      showToast(`Could not add reaction: ${error.message}`, "error");
+      return;
+    }
+
+    if (data) {
+      const created = data as MessageReaction;
+      setReactionsByMessage((prev) => ({
+        ...prev,
+        [messageId]: (prev[messageId] ?? []).map((r) =>
+          r.id === tempId ? created : r
+        ),
+      }));
+    }
+  };
+
+  // Close admin appearance popover on outside click or Escape
+  useEffect(() => {
+    if (!appearanceOpen) return;
+    const handleMouseDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("[data-appearance-menu]")) return;
+      setAppearanceOpen(false);
+    };
+    const handleKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") setAppearanceOpen(false);
+    };
+    document.addEventListener("mousedown", handleMouseDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleMouseDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [appearanceOpen]);
+
   // Grouped text channels by category, and separate voice channels
   const { groupedTextChannels, voiceChannels } = useMemo(() => {
     const groups = new Map<string, Channel[]>();
@@ -1309,6 +1699,8 @@ export function ChatWorkspace({
       setTypingUsers({});
       setEditingMessageId(null);
       setConfirmDeleteId(null);
+      setAppearanceOpen(false);
+      setOpenReactionPickerId(null);
       setUnreadChannels((prev) => {
         if (!prev.has(id)) return prev;
         const next = new Set(prev);
@@ -1548,18 +1940,29 @@ export function ChatWorkspace({
             ringColor="var(--bg-sidebar)"
           />
           <div className="min-w-0 leading-tight">
-            <p
-              className={`truncate text-[13px] font-medium ${
-                isOnline ? "text-primary" : "text-body"
-              }`}
-            >
-              {displayName}
-              {isSelf && (
-                <span className="ml-1 text-[11px] font-normal text-muted">
-                  (you)
+            <div className="flex items-center gap-1.5">
+              <p
+                className={`truncate text-[13px] font-medium ${
+                  isOnline ? "text-primary" : "text-body"
+                }`}
+              >
+                {displayName}
+                {isSelf && (
+                  <span className="ml-1 text-[11px] font-normal text-muted">
+                    (you)
+                  </span>
+                )}
+              </p>
+              {member.role === "admin" && (
+                <span
+                  title="Admin"
+                  className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-accent/25 bg-active px-1.5 py-0.5 text-[9px] font-semibold text-accent"
+                >
+                  <Shield className="h-2.5 w-2.5" />
+                  Admin
                 </span>
               )}
-            </p>
+            </div>
             <p
               className={`truncate text-[11px] ${
                 bioText
@@ -1598,8 +2001,24 @@ export function ChatWorkspace({
             {isMenuOpen && (
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="absolute right-0 top-full z-50 mt-1 w-48 overflow-hidden rounded-xl border border-strong bg-panel p-1 shadow-2xl"
+                className="absolute right-0 top-full z-50 mt-1 w-52 overflow-hidden rounded-xl border border-strong bg-panel p-1 shadow-2xl backdrop-blur-xl"
               >
+                <button
+                  type="button"
+                  disabled={togglingRoleId === member.id}
+                  onClick={() => void handleToggleMemberRole(member)}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-primary transition hover:bg-active hover:text-accent disabled:opacity-50"
+                >
+                  {togglingRoleId === member.id ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
+                  ) : member.role === "admin" ? (
+                    <ShieldOff className="h-3.5 w-3.5 text-accent" />
+                  ) : (
+                    <Shield className="h-3.5 w-3.5 text-accent" />
+                  )}
+                  {member.role === "admin" ? "Remove Admin" : "Make Admin"}
+                </button>
+                <div className="my-1 border-t border-subtle" />
                 <button
                   type="button"
                   onClick={() => {
@@ -1986,39 +2405,212 @@ export function ChatWorkspace({
             </button>
           </div>
 
-          {/* Member Count Pill — opens the Room Info & Members Sheet */}
-          <button
-            type="button"
-            onClick={() => setRoomInfoOpen(true)}
-            title="Room info & members"
-            aria-label={`Room info — ${onlineMembers.length} online, ${onlineMembers.length + offlineMembers.length} members`}
-            className="flex shrink-0 items-center gap-2 rounded-full border border-subtle bg-hover py-1 pl-2 pr-2.5 transition hover:bg-hover"
-          >
-            <div className="hidden -space-x-2 sm:flex">
-              {onlineMembers.slice(0, 3).map((member) => (
-                <div
-                  key={member.id}
-                  title={getDisplayName(member)}
-                  className="rounded-full ring-2 ring-panel"
+          <div className="relative flex shrink-0 items-center gap-2">
+            {/* Admin: Room wallpaper & bubble color picker */}
+            {isAdmin && activeChannel && (
+              <div className="relative" data-appearance-menu="true">
+                <button
+                  type="button"
+                  onClick={() => setAppearanceOpen((prev) => !prev)}
+                  title="Room appearance"
+                  aria-label="Room appearance settings"
+                  aria-expanded={appearanceOpen}
+                  className={`flex h-8 w-8 items-center justify-center rounded-full border transition ${
+                    appearanceOpen ||
+                    activeChannel.background_url ||
+                    activeChannel.accent_color
+                      ? "border-accent/35 bg-active text-accent"
+                      : "border-subtle bg-hover text-secondary hover:bg-hover-strong hover:text-primary"
+                  }`}
                 >
-                  <Avatar
-                    name={getDisplayName(member)}
-                    color={member.avatar_color}
-                    src={member.avatar_url}
-                    size="xs"
-                  />
-                </div>
-              ))}
-            </div>
-            <span className="flex items-center gap-1.5 text-[11px] font-medium text-body">
-              <span className="h-1.5 w-1.5 rounded-full bg-online" />
-              <span>{onlineMembers.length} online</span>
-              <span className="text-faint">·</span>
-              <Users className="h-3 w-3 text-secondary" />
-              <span>{onlineMembers.length + offlineMembers.length}</span>
-            </span>
-            <ChevronDown className="h-3 w-3 text-muted" />
-          </button>
+                  <Paintbrush className="h-4 w-4" />
+                </button>
+
+                {appearanceOpen && (
+                  <div className="absolute right-0 top-full z-30 mt-2 w-72 rounded-2xl border border-strong bg-panel p-4 shadow-2xl backdrop-blur-xl">
+                    <div className="mb-3 flex items-center justify-between">
+                      <div>
+                        <h3 className="text-sm font-semibold text-primary">
+                          Room Appearance
+                        </h3>
+                        <p className="text-[11px] text-muted">
+                          Visible to everyone in #{activeChannel.name}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setAppearanceOpen(false)}
+                        aria-label="Close appearance settings"
+                        className="rounded-full p-1 text-muted transition hover:bg-hover-strong hover:text-primary"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+
+                    {/* Chat wallpaper */}
+                    <div>
+                      <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
+                        Chat Background
+                      </p>
+                      <input
+                        ref={wallpaperInputRef}
+                        type="file"
+                        accept={ACCEPT_IMAGE_STRING}
+                        onChange={handleWallpaperUpload}
+                        className="hidden"
+                        aria-hidden="true"
+                        tabIndex={-1}
+                      />
+                      {activeChannel.background_url ? (
+                        <div className="flex items-center gap-2.5 rounded-xl border border-subtle bg-elevated p-2">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={activeChannel.background_url}
+                            alt="Current chat wallpaper"
+                            className="h-10 w-14 shrink-0 rounded-lg object-cover"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-medium text-primary">
+                              Custom wallpaper
+                            </p>
+                            <button
+                              type="button"
+                              disabled={uploadingWallpaper || savingChannelAppearance}
+                              onClick={() =>
+                                wallpaperInputRef.current?.click()
+                              }
+                              className="text-[11px] text-accent hover:underline disabled:opacity-50"
+                            >
+                              Replace image
+                            </button>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={uploadingWallpaper || savingChannelAppearance}
+                            onClick={() => void handleRemoveWallpaper()}
+                            title="Remove Wallpaper"
+                            aria-label="Remove Wallpaper"
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted transition hover:bg-danger-soft hover:text-danger-text disabled:opacity-50"
+                          >
+                            {savingChannelAppearance ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Trash2 className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={uploadingWallpaper}
+                          onClick={() => wallpaperInputRef.current?.click()}
+                          className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-strong bg-elevated px-3 py-3 text-xs font-medium text-secondary transition hover:border-accent/50 hover:text-primary disabled:opacity-50"
+                        >
+                          {uploadingWallpaper ? (
+                            <Loader2 className="h-4 w-4 animate-spin text-accent" />
+                          ) : (
+                            <ImageIcon className="h-4 w-4 text-accent" />
+                          )}
+                          {uploadingWallpaper
+                            ? "Uploading wallpaper..."
+                            : "Upload Background Image"}
+                        </button>
+                      )}
+                      <p className="mt-1 text-[10px] text-faint">
+                        JPEG, PNG, GIF, or WebP • Max 50 MB
+                      </p>
+                    </div>
+
+                    <div className="my-3 border-t border-subtle" />
+
+                    {/* Outgoing bubble color palette */}
+                    <div>
+                      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">
+                        Your Message Bubbles
+                      </p>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {CHAT_BUBBLE_COLORS.map((color) => {
+                          const selected =
+                            (activeChannel.accent_color ||
+                              CHAT_BUBBLE_COLORS[0].value) === color.value;
+                          return (
+                            <button
+                              key={color.value}
+                              type="button"
+                              disabled={savingChannelAppearance}
+                              onClick={() =>
+                                void handleSelectBubbleColor(color.value)
+                              }
+                              title={color.name}
+                              aria-label={`${color.name} bubble color`}
+                              aria-pressed={selected}
+                              className={`flex flex-col items-center gap-1 rounded-xl border px-1 py-2 transition hover:bg-hover disabled:opacity-50 ${
+                                selected
+                                  ? "border-accent/60 bg-active"
+                                  : "border-subtle"
+                              }`}
+                            >
+                              <span
+                                className="flex h-6 w-6 items-center justify-center rounded-full shadow-sm ring-1 ring-black/10"
+                                style={{ backgroundColor: color.value }}
+                              >
+                                {selected && (
+                                  <Check
+                                    className="h-3.5 w-3.5"
+                                    style={{
+                                      color: getBubbleTextColor(color.value),
+                                    }}
+                                    strokeWidth={3}
+                                  />
+                                )}
+                              </span>
+                              <span className="text-[10px] font-medium text-secondary">
+                                {color.name.split(" ")[0]}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Member Count Pill — opens the Room Info & Members Sheet */}
+            <button
+              type="button"
+              onClick={() => setRoomInfoOpen(true)}
+              title="Room info & members"
+              aria-label={`Room info — ${onlineMembers.length} online, ${onlineMembers.length + offlineMembers.length} members`}
+              className="flex shrink-0 items-center gap-2 rounded-full border border-subtle bg-hover py-1 pl-2 pr-2.5 transition hover:bg-hover"
+            >
+              <div className="hidden -space-x-2 sm:flex">
+                {onlineMembers.slice(0, 3).map((member) => (
+                  <div
+                    key={member.id}
+                    title={getDisplayName(member)}
+                    className="rounded-full ring-2 ring-panel"
+                  >
+                    <Avatar
+                      name={getDisplayName(member)}
+                      color={member.avatar_color}
+                      src={member.avatar_url}
+                      size="xs"
+                    />
+                  </div>
+                ))}
+              </div>
+              <span className="flex items-center gap-1.5 text-[11px] font-medium text-body">
+                <span className="h-1.5 w-1.5 rounded-full bg-online" />
+                <span>{onlineMembers.length} online</span>
+                <span className="text-faint">·</span>
+                <Users className="h-3 w-3 text-secondary" />
+                <span>{onlineMembers.length + offlineMembers.length}</span>
+              </span>
+              <ChevronDown className="h-3 w-3 text-muted" />
+            </button>
+          </div>
         </header>
 
         {/* Error banner */}
@@ -2039,7 +2631,16 @@ export function ChatWorkspace({
         <div
           ref={messagesScrollRef}
           onScroll={handleScroll}
-          className="nerv-scroll relative flex-1 overflow-y-auto px-3 pb-28 pt-4 sm:px-6"
+          className={`nerv-scroll relative flex-1 overflow-y-auto px-3 pb-28 pt-4 sm:px-6 ${
+            activeChannel?.background_url ? "chat-wallpaper" : ""
+          }`}
+          style={
+            activeChannel?.background_url
+              ? ({
+                  "--wallpaper-image": `url("${activeChannel.background_url}")`,
+                } as CSSProperties)
+              : undefined
+          }
         >
           <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-end">
             {!activeChannel ? (
@@ -2113,6 +2714,18 @@ export function ChatWorkspace({
                     const isOwn = msg.user_id === profile.id;
                     const isEditing = editingMessageId === msg.id;
                     const isConfirmingDelete = confirmDeleteId === msg.id;
+                    const bubbleAccent =
+                      isOwn && activeChannel?.accent_color
+                        ? activeChannel.accent_color
+                        : null;
+                    const bubbleTextColor = bubbleAccent
+                      ? getBubbleTextColor(bubbleAccent)
+                      : "#ffffff";
+                    const reactionPills = groupReactions(
+                      reactionsByMessage[msg.id] ?? [],
+                      profile.id
+                    );
+                    const isPickerPinned = openReactionPickerId === msg.id;
 
                     return (
                       <div key={msg.id}>
@@ -2131,7 +2744,7 @@ export function ChatWorkspace({
                         >
                           {/* Subtle sender label above received bubble group */}
                           {!isOwn && isFirstInGroup && (
-                            <span className="mb-1 ml-9 text-[11px] font-medium text-muted">
+                            <span className="mb-1 ml-12 text-[11px] font-medium text-muted">
                               {authorName}
                             </span>
                           )}
@@ -2141,15 +2754,15 @@ export function ChatWorkspace({
                               isOwn ? "flex-row-reverse" : "flex-row"
                             }`}
                           >
-                            {/* Small avatar on the last bubble of a received group */}
+                            {/* Avatar on the last bubble of a received group */}
                             {!isOwn && (
-                              <div className="w-7 shrink-0">
+                              <div className="w-10 shrink-0">
                                 {isLastInGroup && (
                                   <Avatar
                                     name={authorName}
                                     color={authorColor}
                                     src={author?.avatar_url}
-                                    size="xs"
+                                    size="md"
                                   />
                                 )}
                               </div>
@@ -2195,23 +2808,32 @@ export function ChatWorkspace({
                                 </p>
                               </div>
                             ) : (
-                              <div className="relative">
-                                {(() => {
-                                  const hasMedia = Boolean(msg.attachment_url);
+                              <div
+                                className={`flex min-w-0 flex-col ${
+                                  isOwn ? "items-end" : "items-start"
+                                }`}
+                              >
+                                <div className="relative">
+                                  {(() => {
+                                    const hasMedia = Boolean(msg.attachment_url);
                                   const hasText = msg.content.trim().length > 0;
                                   const mediaOnly = hasMedia && !hasText;
 
                                   return (
                                     <div
+                                      style={
+                                        bubbleAccent && !mediaOnly ? { backgroundColor: bubbleAccent, color: bubbleTextColor } : undefined
+                                      }
                                       className={`overflow-hidden shadow-sm ${
-                                        mediaOnly
-                                          ? "p-1"
+                                        mediaOnly ? "p-0 bg-transparent dark:bg-none"
                                           : hasMedia
                                             ? "p-1.5"
                                             : "px-4 py-2"
                                       } text-[15px] leading-[1.35rem] ${
                                         isOwn
-                                          ? "rounded-2xl rounded-br-sm bg-bubble-out text-white dark:bg-gradient-to-b dark:from-accent dark:to-accent-deep"
+                                          ? bubbleAccent
+                                            ? "rounded-2xl rounded-br-sm"
+                                            : "rounded-2xl rounded-br-sm bg-bubble-out text-white dark:bg-gradient-to-b dark:from-accent dark:to-accent-deep"
                                           : "rounded-2xl rounded-bl-sm bg-bubble-in text-primary"
                                       }`}
                                     >
@@ -2275,9 +2897,11 @@ export function ChatWorkspace({
                                           className={`mt-0.5 block text-[10px] ${
                                             hasMedia ? "px-2.5 pb-0.5" : ""
                                           } ${
-                                            isOwn
-                                              ? "text-white/70"
-                                              : "text-muted"
+                                            bubbleAccent
+                                              ? "opacity-70"
+                                              : isOwn
+                                                ? "text-white/70"
+                                                : "text-muted"
                                           }`}
                                         >
                                           edited
@@ -2324,6 +2948,23 @@ export function ChatWorkspace({
                                       <Copy className="h-3.5 w-3.5" />
                                     )}
                                   </button>
+                                  <button
+                                    type="button"
+                                    title="React"
+                                    aria-label="Add reaction"
+                                    onClick={() =>
+                                      setOpenReactionPickerId((prev) =>
+                                        prev === msg.id ? null : msg.id
+                                      )
+                                    }
+                                    className={`rounded-full p-1 transition hover:bg-hover-strong ${
+                                      isPickerPinned
+                                        ? "text-accent"
+                                        : "text-secondary hover:text-primary"
+                                    }`}
+                                  >
+                                    <Smile className="h-3.5 w-3.5" />
+                                  </button>
                                   {isOwn && (
                                     <>
                                       <button
@@ -2349,10 +2990,90 @@ export function ChatWorkspace({
                                     </>
                                   )}
                                 </div>
-                              </div>
-                            )}
-                          </div>
 
+                                {/* Floating emoji tapback picker on message hover */}
+                                <div
+                                  className={`absolute bottom-full z-10 pb-1.5 transition duration-150 ${
+                                    isOwn ? "right-0" : "left-0"
+                                  } ${
+                                    isPickerPinned
+                                      ? "pointer-events-auto opacity-100"
+                                      : "pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
+                                  }`}
+                                >
+                                  <div className="flex items-center gap-0.5 rounded-full border border-strong bg-panel px-1.5 py-1 shadow-lg backdrop-blur-md">
+                                    {TAPBACK_EMOJIS.map((emoji) => {
+                                      const reacted = reactionPills.some(
+                                        (r) => r.emoji === emoji && r.mine
+                                      );
+                                      return (
+                                        <button
+                                          key={emoji}
+                                          type="button"
+                                          title={`React with ${emoji}`}
+                                          aria-label={`React with ${emoji}`}
+                                          aria-pressed={reacted}
+                                          onClick={() =>
+                                            void handleToggleReaction(
+                                              msg.id,
+                                              emoji
+                                            )
+                                          }
+                                          className={`flex h-7 w-7 items-center justify-center rounded-full text-[15px] leading-none transition hover:scale-110 hover:bg-hover-strong ${
+                                            reacted
+                                              ? "bg-active ring-1 ring-accent/40"
+                                              : ""
+                                          }`}
+                                        >
+                                          {emoji}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              </div>
+
+                              {/* Reaction pill badges underneath the bubble */}
+                              {reactionPills.length > 0 && (
+                                <div
+                                  className={`mt-1 flex flex-wrap gap-1 ${
+                                    isOwn ? "justify-end" : "justify-start"
+                                  }`}
+                                >
+                                  {reactionPills.map((pill) => (
+                                    <button
+                                      key={pill.emoji}
+                                      type="button"
+                                      title={
+                                        pill.mine
+                                          ? "Remove your reaction"
+                                          : "React with this emoji"
+                                      }
+                                      onClick={() =>
+                                        void handleToggleReaction(
+                                          msg.id,
+                                          pill.emoji
+                                        )
+                                      }
+                                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium shadow-sm backdrop-blur-md transition hover:brightness-110 ${
+                                        pill.mine
+                                          ? "border-accent/50 bg-active text-accent"
+                                          : "border-strong bg-panel/90 text-secondary"
+                                      }`}
+                                    >
+                                      <span className="text-[12px] leading-none">
+                                        {pill.emoji}
+                                      </span>
+                                      <span>{pill.count}</span>
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                            )}
+
+
+                          </div>
                           {/* Delete confirmation */}
                           {isConfirmingDelete && (
                             <div className="mt-1.5 inline-flex items-center gap-2 rounded-full border border-strong bg-elevated px-3 py-1 text-xs shadow-lg">
@@ -2381,7 +3102,7 @@ export function ChatWorkspace({
                             <time
                               dateTime={msg.created_at}
                               className={`mt-1 text-[10px] text-faint ${
-                                isOwn ? "mr-1" : "ml-9"
+                                isOwn ? "mr-1" : "ml-12"
                               }`}
                             >
                               {formatCompactTime(msg.created_at)}
@@ -2583,6 +3304,7 @@ export function ChatWorkspace({
           setRoomInfoOpen(false);
           setMemberToKick(member);
         }}
+        onAdminToggleRole={(member) => void handleToggleMemberRole(member)}
         onCopyInvite={handleCopyInvite}
         inviteCopied={inviteCopied}
         suppressEscape={Boolean(activeProfileCardMember)}
@@ -2612,6 +3334,7 @@ export function ChatWorkspace({
             setRoomInfoOpen(false);
             setMemberToKick(member);
           }}
+          onAdminToggleRole={(member) => void handleToggleMemberRole(member)}
         />
       )}
 

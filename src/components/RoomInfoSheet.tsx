@@ -8,6 +8,7 @@ import {
   MoreHorizontal,
   Pencil,
   Shield,
+  ShieldOff,
   UserX,
   Users,
   Volume2,
@@ -31,6 +32,7 @@ interface RoomInfoSheetProps {
   onSelectMember: (member: Profile) => void;
   onAdminRename?: (member: Profile) => void;
   onAdminKick?: (member: Profile) => void;
+  onAdminToggleRole?: (member: Profile) => void;
   onCopyInvite?: () => void;
   inviteCopied?: boolean;
   /** Avoid closing the sheet when a profile card above it handles Escape. */
@@ -51,6 +53,7 @@ export function RoomInfoSheet({
   onSelectMember,
   onAdminRename,
   onAdminKick,
+  onAdminToggleRole,
   onCopyInvite,
   inviteCopied = false,
   suppressEscape = false,
@@ -165,7 +168,8 @@ export function RoomInfoSheet({
           <ChevronRight className="h-4 w-4 shrink-0 text-faint opacity-0 transition group-hover:opacity-100" />
         </button>
 
-        {isAdmin && (onAdminRename || onAdminKick) && (
+        {isAdmin &&
+          (onAdminRename || onAdminKick || onAdminToggleRole) && (
           <div className="relative shrink-0 pr-1.5" data-room-info-menu="true">
             <button
               type="button"
@@ -188,8 +192,29 @@ export function RoomInfoSheet({
             {isMenuOpen && (
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="absolute right-0 top-full z-30 mt-1 w-48 overflow-hidden rounded-xl border border-strong bg-panel p-1 shadow-2xl backdrop-blur-xl"
+                className="absolute right-0 top-full z-30 mt-1 w-52 overflow-hidden rounded-xl border border-strong bg-panel p-1 shadow-2xl backdrop-blur-xl"
               >
+                {onAdminToggleRole && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenMenuId(null);
+                      onAdminToggleRole(member);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-primary transition hover:bg-active hover:text-accent"
+                  >
+                    {isMemberAdmin ? (
+                      <ShieldOff className="h-3.5 w-3.5 text-accent" />
+                    ) : (
+                      <Shield className="h-3.5 w-3.5 text-accent" />
+                    )}
+                    {isMemberAdmin ? "Remove Admin" : "Make Admin"}
+                  </button>
+                )}
+                {(onAdminToggleRole || onAdminRename) &&
+                  (onAdminRename || onAdminKick) && (
+                    <div className="my-1 border-t border-subtle" />
+                  )}
                 {onAdminRename && (
                   <button
                     type="button"

@@ -15,14 +15,14 @@ interface AvatarProps {
 
 const SIZE_CLASSES: Record<NonNullable<AvatarProps["size"]>, string> = {
   xs: "h-6 w-6 text-[10px]",
-  sm: "h-8 w-8 text-xs",
+  sm: "h-9 w-9 text-xs",
   md: "h-10 w-10 text-sm",
   lg: "h-16 w-16 text-xl",
 };
 
 const DOT_CLASSES: Record<NonNullable<AvatarProps["size"]>, string> = {
   xs: "h-2.5 w-2.5 border-[2px] -bottom-0.5 -right-0.5",
-  sm: "h-3 w-3 border-[2px] -bottom-0.5 -right-0.5",
+  sm: "h-3.5 w-3.5 border-[2.5px] -bottom-0.5 -right-0.5",
   md: "h-3.5 w-3.5 border-[2.5px] -bottom-0.5 -right-0.5",
   lg: "h-5 w-5 border-[3px] bottom-0 right-0",
 };

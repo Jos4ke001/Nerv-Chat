@@ -9,6 +9,43 @@ export const AVATAR_COLORS = [
   "#E74C3C", // Coral
 ] as const;
 
+/** Curated outgoing bubble colors admins can pick per channel. */
+export const CHAT_BUBBLE_COLORS = [
+  { name: "Classic Blue", value: "#007AFF" },
+  { name: "Emerald", value: "#10B981" },
+  { name: "Violet", value: "#8B5CF6" },
+  { name: "Rose", value: "#F43F5E" },
+  { name: "Amber", value: "#F59E0B" },
+  { name: "Monochrome", value: "#27272A" },
+] as const;
+
+/** Compact iMessage-style tapback emojis. */
+export const TAPBACK_EMOJIS = ["❤️", "😂", "👍", "😮", "😢", "🔥"] as const;
+
+/** Pick readable foreground text for a solid bubble background color. */
+export function getBubbleTextColor(hex: string): string {
+  const raw = (hex || "#007AFF").replace("#", "");
+  const full =
+    raw.length === 3
+      ? raw
+          .split("")
+          .map((c) => c + c)
+          .join("")
+      : raw;
+  const r = Number.parseInt(full.slice(0, 2), 16);
+  const g = Number.parseInt(full.slice(2, 4), 16);
+  const b = Number.parseInt(full.slice(4, 6), 16);
+  if ([r, g, b].some((v) => Number.isNaN(v))) return "#ffffff";
+
+  // Relative luminance (WCAG) — use dark ink on brighter colors like Amber.
+  const linear = (c: number) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance = 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+  return luminance > 0.42 ? "#1c1c1e" : "#ffffff";
+}
+
 export function getInitials(name: string): string {
   const cleaned = name.trim();
   if (!cleaned) return "?";

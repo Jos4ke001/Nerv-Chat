@@ -5,6 +5,7 @@ import {
   Calendar,
   Pencil,
   Shield,
+  ShieldOff,
   UserX,
   Volume2,
   X,
@@ -23,6 +24,7 @@ interface MemberProfileCardProps {
   onEditOwnProfile?: () => void;
   onAdminRename?: (member: Profile) => void;
   onAdminKick?: (member: Profile) => void;
+  onAdminToggleRole?: (member: Profile) => void;
 }
 
 function formatMemberSince(iso: string): string {
@@ -45,6 +47,7 @@ export function MemberProfileCard({
   onEditOwnProfile,
   onAdminRename,
   onAdminKick,
+  onAdminToggleRole,
 }: MemberProfileCardProps) {
   const displayName = getDisplayName(member);
   const isMemberAdmin = member.role === "admin";
@@ -210,6 +213,24 @@ export function MemberProfileCard({
                 >
                   <Pencil className="h-3.5 w-3.5" />
                   Edit Profile
+                </button>
+              )}
+
+              {isViewerAdmin && onAdminToggleRole && !isSelf && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onAdminToggleRole(member);
+                  }}
+                  className="flex w-full items-center justify-center gap-1.5 rounded-full border border-accent/30 bg-active px-3 py-2.5 text-xs font-medium text-accent transition hover:bg-accent/20"
+                >
+                  {isMemberAdmin ? (
+                    <ShieldOff className="h-3.5 w-3.5" />
+                  ) : (
+                    <Shield className="h-3.5 w-3.5" />
+                  )}
+                  {isMemberAdmin ? "Remove Admin" : "Make Admin"}
                 </button>
               )}
 

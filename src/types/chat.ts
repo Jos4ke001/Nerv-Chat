@@ -19,6 +19,8 @@ export interface Channel {
   type: "text" | "voice";
   created_by: string | null;
   created_at: string;
+  background_url?: string | null;
+  accent_color?: string | null;
 }
 
 export interface ChatMessage {
@@ -31,6 +33,14 @@ export interface ChatMessage {
   created_at: string;
   updated_at: string | null;
   profile?: Profile | null;
+}
+
+export interface MessageReaction {
+  id: string;
+  message_id: string;
+  user_id: string;
+  emoji: string;
+  created_at: string;
 }
 
 export interface PresenceMember {
