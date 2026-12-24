@@ -32,4 +32,5 @@ export interface PresenceMember {
   display_name: string;
   avatar_color: string;
   online_at: string;
+  voice_channel_id?: string | null;
 }
