@@ -3,6 +3,7 @@ export interface Profile {
   username: string;
   display_name: string | null;
   avatar_color: string;
+  role?: "admin" | "member" | string | null;
   created_at: string;
 }
 

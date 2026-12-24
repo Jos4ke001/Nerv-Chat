@@ -24,10 +24,12 @@ import {
   LogOut,
   Menu,
   MessageCircle,
+  MoreHorizontal,
   Pencil,
   Plus,
   Settings,
   Trash2,
+  UserX,
   Volume2,
   X,
 } from "lucide-react";
@@ -43,6 +45,7 @@ import {
   formatDateDivider,
   getDisplayName,
   isSameDay,
+  slugifyChannelName,
 } from "@/lib/utils";
 import { Avatar } from "./Avatar";
 import { CreateChannelModal } from "./CreateChannelModal";
@@ -124,10 +127,28 @@ export function ChatWorkspace({
     new Set()
   );
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [showCreateChannel, setShowCreateChannel] = useState<string | null>(
+  const [showCreateChannel, setShowCreateChannel] = useState<{
+    category: string;
+    type?: "text" | "voice";
+  } | null>(null);
+  const [showProfileModal, setShowProfileModal] = useState(false);
+
+  // Admin: channel management
+  const [renamingChannelId, setRenamingChannelId] = useState<string | null>(
     null
   );
-  const [showProfileModal, setShowProfileModal] = useState(false);
+  const [renameChannelValue, setRenameChannelValue] = useState("");
+  const [savingChannelRename, setSavingChannelRename] = useState(false);
+  const [channelToDelete, setChannelToDelete] = useState<Channel | null>(null);
+  const [deletingChannel, setDeletingChannel] = useState(false);
+
+  // Admin: member management
+  const [openMemberMenuId, setOpenMemberMenuId] = useState<string | null>(null);
+  const [memberToRename, setMemberToRename] = useState<Profile | null>(null);
+  const [memberNicknameValue, setMemberNicknameValue] = useState("");
+  const [savingMemberRename, setSavingMemberRename] = useState(false);
+  const [memberToKick, setMemberToKick] = useState<Profile | null>(null);
+  const [kickingMember, setKickingMember] = useState(false);
   const [showInstallTip, setShowInstallTip] = useState(false);
   const [inviteCopied, setInviteCopied] = useState(false);
   const [showJumpButton, setShowJumpButton] = useState(false);
@@ -464,6 +485,16 @@ export function ChatWorkspace({
       )
       .on(
         "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "channels" },
+        (payload: { new: Record<string, unknown> }) => {
+          const updated = payload.new as unknown as Channel;
+          setChannels((prev) =>
+            prev.map((c) => (c.id === updated.id ? { ...c, ...updated } : c))
+          );
+        }
+      )
+      .on(
+        "postgres_changes",
         { event: "DELETE", schema: "public", table: "channels" },
         (payload: { old: Record<string, unknown> }) => {
           const deletedId = String(payload.old.id ?? "");
@@ -505,6 +536,18 @@ export function ChatWorkspace({
           );
           if (updated.id === profile.id) {
             onProfileUpdated(updated);
+          }
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "DELETE", schema: "public", table: "profiles" },
+        (payload: { old: Record<string, unknown> }) => {
+          const deletedId = String(payload.old.id ?? "");
+          if (!deletedId) return;
+          setProfiles((prev) => prev.filter((p) => p.id !== deletedId));
+          if (deletedId === profile.id) {
+            void onSignOut();
           }
         }
       )
@@ -792,21 +835,190 @@ export function ChatWorkspace({
     return null;
   };
 
-  // Grouped channels by category
-  const groupedChannels = useMemo(() => {
+  // Close member menu on outside click or Escape
+  useEffect(() => {
+    if (!openMemberMenuId) return;
+    const handleMouseDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("[data-member-menu]")) return;
+      setOpenMemberMenuId(null);
+    };
+    const handleKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") setOpenMemberMenuId(null);
+    };
+    document.addEventListener("mousedown", handleMouseDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleMouseDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [openMemberMenuId]);
+
+  const isAdmin = profile.role === "admin";
+
+  // Admin: Rename channel
+  const handleSaveChannelRename = async (channel: Channel) => {
+    if (savingChannelRename) return;
+    const slug = slugifyChannelName(renameChannelValue);
+    if (!slug) {
+      setRenamingChannelId(null);
+      return;
+    }
+    if (slug === channel.name) {
+      setRenamingChannelId(null);
+      return;
+    }
+
+    setSavingChannelRename(true);
+    const { data, error } = await supabase
+      .from("channels")
+      .update({ name: slug })
+      .eq("id", channel.id)
+      .select()
+      .single();
+    setSavingChannelRename(false);
+
+    if (error) {
+      setChatError(
+        error.code === "23505"
+          ? `Room #${slug} already exists.`
+          : `Could not rename room: ${error.message}`
+      );
+      return;
+    }
+
+    if (data) {
+      const updated = data as Channel;
+      setChannels((prev) =>
+        prev.map((c) => (c.id === updated.id ? updated : c))
+      );
+      showToast(
+        updated.type === "voice"
+          ? `Renamed voice room to ${updated.name}`
+          : `Renamed room to #${updated.name}`
+      );
+    }
+    setRenamingChannelId(null);
+  };
+
+  // Admin: Delete channel
+  const handleConfirmDeleteChannel = async () => {
+    if (!channelToDelete || deletingChannel) return;
+    setDeletingChannel(true);
+    const target = channelToDelete;
+    const { error } = await supabase
+      .from("channels")
+      .delete()
+      .eq("id", target.id);
+    setDeletingChannel(false);
+
+    if (error) {
+      setChatError(`Could not delete room: ${error.message}`);
+      setChannelToDelete(null);
+      return;
+    }
+
+    setChannels((prev) => {
+      const next = prev.filter((c) => c.id !== target.id);
+      if (activeChannelIdRef.current === target.id) {
+        const nextText = next.find((c) => c.type !== "voice");
+        setActiveChannelId(nextText?.id ?? null);
+      }
+      return next;
+    });
+    if (activeVoiceChannelIdRef.current === target.id) {
+      setActiveVoiceChannelId(null);
+    }
+    setChannelToDelete(null);
+    showToast(
+      target.type === "voice"
+        ? `Deleted ${target.name}`
+        : `Deleted #${target.name}`
+    );
+  };
+
+  // Admin: Change member display name
+  const handleAdminRenameMember = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!memberToRename || savingMemberRename) return;
+    const trimmed = memberNicknameValue.trim();
+    if (!trimmed) {
+      setChatError("Display name cannot be empty.");
+      return;
+    }
+
+    setSavingMemberRename(true);
+    const { data, error } = await supabase
+      .from("profiles")
+      .update({ display_name: trimmed })
+      .eq("id", memberToRename.id)
+      .select()
+      .single();
+    setSavingMemberRename(false);
+
+    if (error) {
+      setChatError(`Could not update display name: ${error.message}`);
+      return;
+    }
+
+    if (data) {
+      const updated = data as Profile;
+      setProfiles((prev) =>
+        prev.map((p) => (p.id === updated.id ? updated : p))
+      );
+      if (updated.id === profile.id) {
+        onProfileUpdated(updated);
+      }
+      showToast(`Updated display name to ${trimmed}`);
+    }
+    setMemberToRename(null);
+  };
+
+  // Admin: Kick / remove member from database
+  const handleAdminKickMember = async () => {
+    if (!memberToKick || kickingMember) return;
+    setKickingMember(true);
+    const target = memberToKick;
+    const { error } = await supabase
+      .from("profiles")
+      .delete()
+      .eq("id", target.id);
+    setKickingMember(false);
+
+    if (error) {
+      setChatError(`Could not remove member: ${error.message}`);
+      setMemberToKick(null);
+      return;
+    }
+
+    setProfiles((prev) => prev.filter((p) => p.id !== target.id));
+    setMemberToKick(null);
+    showToast(`Removed ${getDisplayName(target)} from the server`);
+  };
+
+  // Grouped text channels by category, and separate voice channels
+  const { groupedTextChannels, voiceChannels } = useMemo(() => {
     const groups = new Map<string, Channel[]>();
+    const voice: Channel[] = [];
     for (const ch of channels) {
+      if (ch.type === "voice") {
+        voice.push(ch);
+        continue;
+      }
       const cat = ch.category || "ROOMS";
       const arr = groups.get(cat) ?? [];
       arr.push(ch);
       groups.set(cat, arr);
     }
-    return Array.from(groups.entries());
+    return {
+      groupedTextChannels: Array.from(groups.entries()),
+      voiceChannels: voice,
+    };
   }, [channels]);
 
   const categoryNames = useMemo(
-    () => groupedChannels.map(([cat]) => cat),
-    [groupedChannels]
+    () => groupedTextChannels.map(([cat]) => cat),
+    [groupedTextChannels]
   );
 
   const activeChannel = useMemo(
@@ -875,6 +1087,289 @@ export function ChatWorkspace({
     setMobileSidebarOpen(false);
   };
 
+  const renderChannelRow = (ch: Channel) => {
+    const isVoice = ch.type === "voice";
+    const isActive = isVoice
+      ? ch.id === activeVoiceChannelId
+      : ch.id === activeChannelId;
+    const hasUnread = !isVoice && unreadChannels.has(ch.id);
+    const ChannelIcon = isVoice ? Volume2 : Hash;
+    const isRenaming = renamingChannelId === ch.id;
+    const voiceParticipants = isVoice
+      ? [...(voicePresenceByChannel[ch.id] ?? [])].sort((a, b) => {
+          const nameA =
+            getDisplayName(profileMap.get(a.user_id)) ||
+            a.display_name ||
+            a.username;
+          const nameB =
+            getDisplayName(profileMap.get(b.user_id)) ||
+            b.display_name ||
+            b.username;
+          return nameA.localeCompare(nameB);
+        })
+      : [];
+
+    return (
+      <div key={ch.id}>
+        {isRenaming ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleSaveChannelRename(ch);
+            }}
+            className="flex items-center gap-1 rounded-xl border border-[#0A84FF]/60 bg-[#0D0D0F] px-2.5 py-1.5"
+          >
+            <ChannelIcon className="h-4 w-4 shrink-0 text-[#0A84FF]" />
+            <input
+              type="text"
+              autoFocus
+              maxLength={32}
+              value={renameChannelValue}
+              disabled={savingChannelRename}
+              onChange={(e) => setRenameChannelValue(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  setRenamingChannelId(null);
+                }
+              }}
+              className="min-w-0 flex-1 bg-transparent text-sm text-[#F5F5F7] outline-none"
+            />
+            <button
+              type="submit"
+              disabled={savingChannelRename}
+              title="Save name"
+              aria-label="Save room name"
+              className="rounded-full p-1 text-[#30D158] transition hover:bg-white/[0.08]"
+            >
+              {savingChannelRename ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Check className="h-3.5 w-3.5" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setRenamingChannelId(null)}
+              title="Cancel rename"
+              aria-label="Cancel rename"
+              className="rounded-full p-1 text-[#8E8E93] transition hover:bg-white/[0.08] hover:text-[#F5F5F7]"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </form>
+        ) : (
+          <div
+            className={`group flex w-full items-center justify-between gap-1 rounded-xl pr-1.5 transition ${
+              isActive
+                ? isVoice
+                  ? "bg-[#30D158]/15 font-semibold text-[#F5F5F7] ring-1 ring-[#30D158]/35"
+                  : "bg-[#0A84FF]/18 font-semibold text-[#F5F5F7] ring-1 ring-[#0A84FF]/30"
+                : hasUnread
+                  ? "font-semibold text-[#F5F5F7] hover:bg-white/[0.06]"
+                  : "text-[#AEAEB2] hover:bg-white/[0.05] hover:text-[#F5F5F7]"
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() =>
+                isVoice
+                  ? handleJoinVoiceChannel(ch.id)
+                  : handleSelectChannel(ch.id)
+              }
+              className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left text-sm"
+            >
+              <ChannelIcon
+                className={`h-4 w-4 shrink-0 ${
+                  isActive
+                    ? isVoice
+                      ? "text-[#30D158]"
+                      : "text-[#0A84FF]"
+                    : "text-[#636366]"
+                }`}
+              />
+              <span className="truncate">{ch.name}</span>
+            </button>
+
+            <div className="flex shrink-0 items-center gap-1">
+              {isAdmin && (
+                <div className="hidden items-center gap-0.5 group-hover:flex group-focus-within:flex">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setRenamingChannelId(ch.id);
+                      setRenameChannelValue(ch.name);
+                    }}
+                    title="Rename room"
+                    aria-label={`Rename ${ch.name}`}
+                    className="rounded-full p-1 text-[#8E8E93] transition hover:bg-white/[0.1] hover:text-[#F5F5F7]"
+                  >
+                    <Pencil className="h-3 w-3" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setChannelToDelete(ch);
+                    }}
+                    title="Delete room"
+                    aria-label={`Delete ${ch.name}`}
+                    className="rounded-full p-1 text-[#8E8E93] transition hover:bg-[#FF453A]/20 hover:text-[#FF8A82]"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </div>
+              )}
+              {hasUnread && !isActive && (
+                <span className="mr-1.5 h-2 w-2 shrink-0 rounded-full bg-[#0A84FF]" />
+              )}
+              {isVoice && voiceParticipants.length > 0 && (
+                <span className="mr-1 shrink-0 rounded-full bg-[#30D158]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#30D158]">
+                  {voiceParticipants.length}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+
+        {isVoice && voiceParticipants.length > 0 && (
+          <div className="ml-5 mt-1 space-y-1 border-l border-white/[0.08] pl-2.5">
+            {voiceParticipants.map((member) => {
+              const memberProfile = profileMap.get(member.user_id);
+              const memberName = memberProfile
+                ? getDisplayName(memberProfile)
+                : member.display_name || member.username || "Friend";
+              const memberColor =
+                memberProfile?.avatar_color ||
+                member.avatar_color ||
+                "#0A84FF";
+              return (
+                <div
+                  key={member.user_id}
+                  className="flex items-center gap-2 rounded-lg px-1.5 py-0.5 text-xs text-[#AEAEB2]"
+                >
+                  <Avatar name={memberName} color={memberColor} size="xs" />
+                  <span className="truncate">
+                    {memberName}
+                    {member.user_id === profile.id && (
+                      <span className="ml-1 text-[10px] text-[#636366]">
+                        (you)
+                      </span>
+                    )}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const renderMemberRow = (member: Profile, isOnline: boolean) => {
+    const isMenuOpen = openMemberMenuId === member.id;
+    const isSelf = member.id === profile.id;
+    const displayName = getDisplayName(member);
+
+    return (
+      <div
+        key={member.id}
+        data-member-menu={isMenuOpen ? "true" : undefined}
+        className={`group relative flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 transition ${
+          isOnline
+            ? "hover:bg-white/[0.05]"
+            : "opacity-55 hover:bg-white/[0.04] hover:opacity-80"
+        }`}
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          <Avatar
+            name={displayName}
+            color={member.avatar_color}
+            size="sm"
+            online={isOnline}
+            showStatus
+            ringColor="#161618"
+          />
+          <div className="min-w-0 leading-tight">
+            <p
+              className={`truncate text-[13px] font-medium ${
+                isOnline ? "text-[#F5F5F7]" : "text-[#E5E5EA]"
+              }`}
+            >
+              {displayName}
+              {isSelf && (
+                <span className="ml-1 text-[11px] font-normal text-[#8E8E93]">
+                  (you)
+                </span>
+              )}
+            </p>
+            <p
+              className={`truncate text-[11px] ${
+                isOnline ? "text-[#30D158]" : "text-[#8E8E93]"
+              }`}
+            >
+              {isOnline ? "Active" : `@${member.username}`}
+            </p>
+          </div>
+        </div>
+
+        {isAdmin && (
+          <div className="relative shrink-0" data-member-menu="true">
+            <button
+              type="button"
+              onClick={() =>
+                setOpenMemberMenuId((prev) =>
+                  prev === member.id ? null : member.id
+                )
+              }
+              title={`Manage ${displayName}`}
+              aria-label={`Manage ${displayName}`}
+              aria-expanded={isMenuOpen}
+              className={`rounded-full p-1 text-[#8E8E93] transition hover:bg-white/[0.1] hover:text-[#F5F5F7] ${
+                isMenuOpen
+                  ? "bg-white/[0.1] text-[#F5F5F7] opacity-100"
+                  : "opacity-0 group-hover:opacity-100 focus:opacity-100"
+              }`}
+            >
+              <MoreHorizontal className="h-4 w-4" />
+            </button>
+
+            {isMenuOpen && (
+              <div className="absolute right-0 top-full z-30 mt-1 w-48 overflow-hidden rounded-xl border border-white/10 bg-[#1C1C1E] p-1 shadow-2xl">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenMemberMenuId(null);
+                    setMemberToRename(member);
+                    setMemberNicknameValue(displayName);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#F5F5F7] transition hover:bg-white/[0.08]"
+                >
+                  <Pencil className="h-3.5 w-3.5 text-[#0A84FF]" />
+                  Change Display Name
+                </button>
+                {!isSelf && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenMemberMenuId(null);
+                      setMemberToKick(member);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#FF8A82] transition hover:bg-[#FF453A]/15"
+                  >
+                    <UserX className="h-3.5 w-3.5" />
+                    Kick / Remove Member
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   const sidebarContent = (
     <aside className="flex h-full w-72 shrink-0 flex-col border-r border-white/[0.08] bg-[#161618]/90 backdrop-blur-xl">
       {/* Sidebar Header: [NERV] */}
@@ -891,7 +1386,9 @@ export function ChatWorkspace({
         <div className="flex items-center gap-1">
           <button
             type="button"
-            onClick={() => setShowCreateChannel("HANGOUT")}
+            onClick={() =>
+              setShowCreateChannel({ category: "HANGOUT", type: "text" })
+            }
             title="New room"
             aria-label="New room"
             className="rounded-full p-1.5 text-[#8E8E93] transition hover:bg-white/[0.08] hover:text-[#F5F5F7]"
@@ -935,12 +1432,14 @@ export function ChatWorkspace({
                 />
               ))}
             </div>
-          ) : groupedChannels.length === 0 ? (
+          ) : groupedTextChannels.length === 0 && voiceChannels.length === 0 ? (
             <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] px-3 py-4 text-center text-xs text-[#8E8E93]">
               <p>No rooms yet.</p>
               <button
                 type="button"
-                onClick={() => setShowCreateChannel("HANGOUT")}
+                onClick={() =>
+                  setShowCreateChannel({ category: "HANGOUT", type: "text" })
+                }
                 className="mt-2.5 rounded-full bg-[#0A84FF] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#0071E3]"
               >
                 Create #general
@@ -948,7 +1447,7 @@ export function ChatWorkspace({
             </div>
           ) : (
             <div className="space-y-4">
-              {groupedChannels.map(([category, list]) => {
+              {groupedTextChannels.map(([category, list]) => {
                 const collapsed = collapsedCategories.has(category);
                 return (
                   <section key={category}>
@@ -967,7 +1466,9 @@ export function ChatWorkspace({
                       </button>
                       <button
                         type="button"
-                        onClick={() => setShowCreateChannel(category)}
+                        onClick={() =>
+                          setShowCreateChannel({ category, type: "text" })
+                        }
                         title={`New room in ${category}`}
                         className="rounded-full p-0.5 text-[#8E8E93] transition hover:bg-white/[0.08] hover:text-[#F5F5F7]"
                       >
@@ -977,115 +1478,66 @@ export function ChatWorkspace({
 
                     {!collapsed && (
                       <div className="space-y-0.5">
-                        {list.map((ch) => {
-                          const isVoice = ch.type === "voice";
-                          const isActive = isVoice
-                            ? ch.id === activeVoiceChannelId
-                            : ch.id === activeChannelId;
-                          const hasUnread = !isVoice && unreadChannels.has(ch.id);
-                          const ChannelIcon = isVoice ? Volume2 : Hash;
-                          const voiceParticipants = isVoice
-                            ? [...(voicePresenceByChannel[ch.id] ?? [])].sort(
-                                (a, b) => {
-                                  const nameA =
-                                    getDisplayName(profileMap.get(a.user_id)) ||
-                                    a.display_name ||
-                                    a.username;
-                                  const nameB =
-                                    getDisplayName(profileMap.get(b.user_id)) ||
-                                    b.display_name ||
-                                    b.username;
-                                  return nameA.localeCompare(nameB);
-                                }
-                              )
-                            : [];
-                          return (
-                            <div key={ch.id}>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  isVoice
-                                    ? handleJoinVoiceChannel(ch.id)
-                                    : handleSelectChannel(ch.id)
-                                }
-                                className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm transition ${
-                                  isActive
-                                    ? isVoice
-                                      ? "bg-[#30D158]/15 font-semibold text-[#F5F5F7] ring-1 ring-[#30D158]/35"
-                                      : "bg-[#0A84FF]/18 font-semibold text-[#F5F5F7] ring-1 ring-[#0A84FF]/30"
-                                    : hasUnread
-                                      ? "font-semibold text-[#F5F5F7] hover:bg-white/[0.06]"
-                                      : "text-[#AEAEB2] hover:bg-white/[0.05] hover:text-[#F5F5F7]"
-                                }`}
-                              >
-                                <span className="flex min-w-0 items-center gap-2">
-                                  <ChannelIcon
-                                    className={`h-4 w-4 shrink-0 ${
-                                      isActive
-                                        ? isVoice
-                                          ? "text-[#30D158]"
-                                          : "text-[#0A84FF]"
-                                        : "text-[#636366]"
-                                    }`}
-                                  />
-                                  <span className="truncate">{ch.name}</span>
-                                </span>
-                                {hasUnread && !isActive && (
-                                  <span className="h-2 w-2 shrink-0 rounded-full bg-[#0A84FF]" />
-                                )}
-                                {isVoice && voiceParticipants.length > 0 && (
-                                  <span className="shrink-0 rounded-full bg-[#30D158]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#30D158]">
-                                    {voiceParticipants.length}
-                                  </span>
-                                )}
-                              </button>
-
-                              {isVoice && voiceParticipants.length > 0 && (
-                                <div className="ml-5 mt-1 space-y-1 border-l border-white/[0.08] pl-2.5">
-                                  {voiceParticipants.map((member) => {
-                                    const memberProfile = profileMap.get(
-                                      member.user_id
-                                    );
-                                    const memberName = memberProfile
-                                      ? getDisplayName(memberProfile)
-                                      : member.display_name ||
-                                        member.username ||
-                                        "Friend";
-                                    const memberColor =
-                                      memberProfile?.avatar_color ||
-                                      member.avatar_color ||
-                                      "#0A84FF";
-                                    return (
-                                      <div
-                                        key={member.user_id}
-                                        className="flex items-center gap-2 rounded-lg px-1.5 py-0.5 text-xs text-[#AEAEB2]"
-                                      >
-                                        <Avatar
-                                          name={memberName}
-                                          color={memberColor}
-                                          size="xs"
-                                        />
-                                        <span className="truncate">
-                                          {memberName}
-                                          {member.user_id === profile.id && (
-                                            <span className="ml-1 text-[10px] text-[#636366]">
-                                              (you)
-                                            </span>
-                                          )}
-                                        </span>
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
+                        {list.map((ch) => renderChannelRow(ch))}
                       </div>
                     )}
                   </section>
                 );
               })}
+
+              {/* Dedicated VOICE CHANNELS Section */}
+              <section key="VOICE CHANNELS">
+                <div className="mb-1.5 flex items-center justify-between px-2">
+                  <button
+                    type="button"
+                    onClick={() => toggleCategory("VOICE CHANNELS")}
+                    className="flex min-w-0 flex-1 items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[#8E8E93] transition hover:text-[#F5F5F7]"
+                  >
+                    {collapsedCategories.has("VOICE CHANNELS") ? (
+                      <ChevronRight className="h-3 w-3 shrink-0" />
+                    ) : (
+                      <ChevronDown className="h-3 w-3 shrink-0" />
+                    )}
+                    <span className="truncate">VOICE CHANNELS</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setShowCreateChannel({
+                        category: "HANGOUT",
+                        type: "voice",
+                      })
+                    }
+                    title="New voice channel"
+                    aria-label="New voice channel"
+                    className="rounded-full p-0.5 text-[#8E8E93] transition hover:bg-white/[0.08] hover:text-[#F5F5F7]"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                {!collapsedCategories.has("VOICE CHANNELS") && (
+                  <div className="space-y-0.5">
+                    {voiceChannels.length === 0 ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setShowCreateChannel({
+                            category: "HANGOUT",
+                            type: "voice",
+                          })
+                        }
+                        className="flex w-full items-center gap-2 rounded-xl px-3 py-1.5 text-left text-xs text-[#636366] transition hover:bg-white/[0.04] hover:text-[#AEAEB2]"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>Add voice channel</span>
+                      </button>
+                    ) : (
+                      voiceChannels.map((ch) => renderChannelRow(ch))
+                    )}
+                  </div>
+                )}
+              </section>
             </div>
           )}
         </div>
@@ -1098,32 +1550,7 @@ export function ChatWorkspace({
             </h3>
           </div>
           <div className="space-y-1">
-            {onlineMembers.map((member) => (
-              <div
-                key={member.id}
-                className="flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 transition hover:bg-white/[0.05]"
-              >
-                <Avatar
-                  name={getDisplayName(member)}
-                  color={member.avatar_color}
-                  size="sm"
-                  online
-                  showStatus
-                  ringColor="#161618"
-                />
-                <div className="min-w-0 leading-tight">
-                  <p className="truncate text-[13px] font-medium text-[#F5F5F7]">
-                    {getDisplayName(member)}
-                    {member.id === profile.id && (
-                      <span className="ml-1 text-[11px] font-normal text-[#8E8E93]">
-                        (you)
-                      </span>
-                    )}
-                  </p>
-                  <p className="truncate text-[11px] text-[#30D158]">Active</p>
-                </div>
-              </div>
-            ))}
+            {onlineMembers.map((member) => renderMemberRow(member, true))}
           </div>
 
           {offlineMembers.length > 0 && (
@@ -1131,29 +1558,7 @@ export function ChatWorkspace({
               <p className="px-2 text-[10px] font-semibold uppercase tracking-wider text-[#636366]">
                 Offline — {offlineMembers.length}
               </p>
-              {offlineMembers.map((member) => (
-                <div
-                  key={member.id}
-                  className="flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 opacity-55 transition hover:bg-white/[0.04] hover:opacity-80"
-                >
-                  <Avatar
-                    name={getDisplayName(member)}
-                    color={member.avatar_color}
-                    size="sm"
-                    online={false}
-                    showStatus
-                    ringColor="#161618"
-                  />
-                  <div className="min-w-0 leading-tight">
-                    <p className="truncate text-[13px] font-medium text-[#E5E5EA]">
-                      {getDisplayName(member)}
-                    </p>
-                    <p className="truncate text-[11px] text-[#8E8E93]">
-                      @{member.username}
-                    </p>
-                  </div>
-                </div>
-              ))}
+              {offlineMembers.map((member) => renderMemberRow(member, false))}
             </div>
           )}
         </section>
@@ -1699,11 +2104,164 @@ export function ChatWorkspace({
       {/* Modals */}
       {showCreateChannel !== null && (
         <CreateChannelModal
-          defaultCategory={showCreateChannel}
+          defaultCategory={showCreateChannel.category}
+          defaultType={showCreateChannel.type}
           categories={categoryNames}
           onClose={() => setShowCreateChannel(null)}
           onCreate={handleCreateChannel}
         />
+      )}
+
+      {channelToDelete && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-[2px]"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !deletingChannel) {
+              setChannelToDelete(null);
+            }
+          }}
+        >
+          <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#161618] p-5 shadow-2xl">
+            <h2 className="text-base font-bold text-[#F5F5F7]">
+              Delete{" "}
+              {channelToDelete.type === "voice"
+                ? channelToDelete.name
+                : `#${channelToDelete.name}`}
+              ?
+            </h2>
+            <p className="mt-1.5 text-xs text-[#AEAEB2]">
+              This will permanently remove the room and all of its messages.
+              This action cannot be undone.
+            </p>
+            <div className="mt-4 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={deletingChannel}
+                onClick={() => setChannelToDelete(null)}
+                className="rounded-full px-4 py-1.5 text-xs font-medium text-[#AEAEB2] transition hover:text-[#F5F5F7] disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingChannel}
+                onClick={() => void handleConfirmDeleteChannel()}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#FF453A] px-4 py-1.5 text-xs font-medium text-white transition hover:bg-[#D73A31] disabled:opacity-50"
+              >
+                {deletingChannel && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Delete Room
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {memberToRename && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-[2px]"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !savingMemberRename) {
+              setMemberToRename(null);
+            }
+          }}
+        >
+          <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#161618] p-5 shadow-2xl">
+            <div className="mb-3 flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-bold text-[#F5F5F7]">
+                  Change Display Name
+                </h2>
+                <p className="text-xs text-[#8E8E93]">
+                  @{memberToRename.username}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMemberToRename(null)}
+                aria-label="Close modal"
+                className="rounded-full p-1 text-[#8E8E93] hover:bg-white/10 hover:text-[#F5F5F7]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleAdminRenameMember} className="space-y-4">
+              <input
+                type="text"
+                autoFocus
+                maxLength={32}
+                value={memberNicknameValue}
+                onChange={(e) => setMemberNicknameValue(e.target.value)}
+                placeholder="Display name or nickname"
+                className="w-full rounded-xl border border-white/[0.08] bg-[#0D0D0F] px-3.5 py-2.5 text-sm text-[#F5F5F7] placeholder-[#636366] outline-none transition focus:border-[#0A84FF]"
+              />
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={savingMemberRename}
+                  onClick={() => setMemberToRename(null)}
+                  className="rounded-full px-4 py-1.5 text-xs font-medium text-[#AEAEB2] transition hover:text-[#F5F5F7]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingMemberRename || !memberNicknameValue.trim()}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-b from-[#0A84FF] to-[#0066CC] px-4 py-1.5 text-xs font-medium text-white transition hover:brightness-110 disabled:opacity-50"
+                >
+                  {savingMemberRename && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  )}
+                  Save Name
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {memberToKick && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-[2px]"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !kickingMember) {
+              setMemberToKick(null);
+            }
+          }}
+        >
+          <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#161618] p-5 shadow-2xl">
+            <h2 className="text-base font-bold text-[#F5F5F7]">
+              Remove {getDisplayName(memberToKick)}?
+            </h2>
+            <p className="mt-1.5 text-xs text-[#AEAEB2]">
+              This will kick{" "}
+              <span className="font-medium text-[#F5F5F7]">
+                @{memberToKick.username}
+              </span>{" "}
+              and remove their profile from the server database.
+            </p>
+            <div className="mt-4 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={kickingMember}
+                onClick={() => setMemberToKick(null)}
+                className="rounded-full px-4 py-1.5 text-xs font-medium text-[#AEAEB2] transition hover:text-[#F5F5F7] disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={kickingMember}
+                onClick={() => void handleAdminKickMember()}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#FF453A] px-4 py-1.5 text-xs font-medium text-white transition hover:bg-[#D73A31] disabled:opacity-50"
+              >
+                {kickingMember && (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                )}
+                Remove Member
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {showProfileModal && (

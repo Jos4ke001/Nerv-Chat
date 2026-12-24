@@ -6,6 +6,7 @@ import { slugifyChannelName } from "@/lib/utils";
 
 interface CreateChannelModalProps {
   defaultCategory: string;
+  defaultType?: "text" | "voice";
   categories: string[];
   onClose: () => void;
   onCreate: (input: {
@@ -18,6 +19,7 @@ interface CreateChannelModalProps {
 
 export function CreateChannelModal({
   defaultCategory,
+  defaultType = "text",
   categories,
   onClose,
   onCreate,
@@ -25,7 +27,7 @@ export function CreateChannelModal({
   const [name, setName] = useState("");
   const [topic, setTopic] = useState("");
   const [category, setCategory] = useState(defaultCategory || "HANGOUT");
-  const [channelType, setChannelType] = useState<"text" | "voice">("text");
+  const [channelType, setChannelType] = useState<"text" | "voice">(defaultType);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

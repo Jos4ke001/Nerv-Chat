@@ -13,6 +13,11 @@ create table if not exists public.profiles (
   created_at timestamptz not null default now()
 );
 
+-- 1b. Profile role (admin | member) — safe to re-run
+alter table public.profiles
+  add column if not exists role text not null default 'member'
+  check (role in ('admin', 'member'));
+
 -- 2. Text channels table
 create table if not exists public.channels (
   id uuid primary key default gen_random_uuid(),
@@ -72,6 +77,35 @@ create policy "Users can update own profile"
   using ((select auth.uid()) = id)
   with check ((select auth.uid()) = id);
 
+drop policy if exists "Admins can update any profile" on public.profiles;
+create policy "Admins can update any profile"
+  on public.profiles for update
+  to authenticated
+  using (
+    exists (
+      select 1 from public.profiles p
+      where p.id = (select auth.uid()) and p.role = 'admin'
+    )
+  )
+  with check (
+    exists (
+      select 1 from public.profiles p
+      where p.id = (select auth.uid()) and p.role = 'admin'
+    )
+  );
+
+drop policy if exists "Admins can delete member profiles" on public.profiles;
+create policy "Admins can delete member profiles"
+  on public.profiles for delete
+  to authenticated
+  using (
+    (select auth.uid()) <> id
+    and exists (
+      select 1 from public.profiles p
+      where p.id = (select auth.uid()) and p.role = 'admin'
+    )
+  );
+
 -- Channels policies
 drop policy if exists "Authenticated users can view channels" on public.channels;
 create policy "Authenticated users can view channels"
@@ -90,6 +124,34 @@ create policy "Channel creator can delete custom channels"
   on public.channels for delete
   to authenticated
   using ((select auth.uid()) = created_by and name <> 'general');
+
+drop policy if exists "Admins can update channels" on public.channels;
+create policy "Admins can update channels"
+  on public.channels for update
+  to authenticated
+  using (
+    exists (
+      select 1 from public.profiles p
+      where p.id = (select auth.uid()) and p.role = 'admin'
+    )
+  )
+  with check (
+    exists (
+      select 1 from public.profiles p
+      where p.id = (select auth.uid()) and p.role = 'admin'
+    )
+  );
+
+drop policy if exists "Admins can delete channels" on public.channels;
+create policy "Admins can delete channels"
+  on public.channels for delete
+  to authenticated
+  using (
+    exists (
+      select 1 from public.profiles p
+      where p.id = (select auth.uid()) and p.role = 'admin'
+    )
+  );
 
 -- Messages policies
 drop policy if exists "Authenticated users can view messages" on public.messages;
