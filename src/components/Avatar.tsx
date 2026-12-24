@@ -1,10 +1,12 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { getInitials } from "@/lib/utils";
 
 interface AvatarProps {
   name: string;
   color: string;
+  src?: string | null;
   size?: "xs" | "sm" | "md" | "lg";
   online?: boolean;
   showStatus?: boolean;
@@ -28,24 +30,39 @@ const DOT_CLASSES: Record<NonNullable<AvatarProps["size"]>, string> = {
 export function Avatar({
   name,
   color,
+  src,
   size = "md",
   online = false,
   showStatus = false,
   ringColor = "#2B2D31",
 }: AvatarProps) {
+  const [imageFailed, setImageFailed] = useState(false);
+
+  useEffect(() => {
+    setImageFailed(false);
+  }, [src]);
+
   return (
     <div className="relative shrink-0 select-none">
       <div
-        className={`${SIZE_CLASSES[size]} flex items-center justify-center rounded-full font-semibold tracking-wide text-white shadow-inner`}
-        style={{ backgroundColor: color || "#5865F2" }}
-        aria-hidden="true"
+        className={`${SIZE_CLASSES[size]} relative flex items-center justify-center overflow-hidden rounded-full font-semibold tracking-wide text-white shadow-inner`}
+        style={{ backgroundColor: color || "#0A84FF" }}
       >
-        {getInitials(name)}
+        <span aria-hidden="true">{getInitials(name)}</span>
+        {src && !imageFailed && (
+          /* eslint-disable-next-line @next/next/no-img-element */
+          <img
+            src={src}
+            alt={name}
+            onError={() => setImageFailed(true)}
+            className="absolute inset-0 h-full w-full rounded-full object-cover"
+          />
+        )}
       </div>
       {showStatus && (
         <span
           className={`${DOT_CLASSES[size]} absolute rounded-full ${
-            online ? "bg-[#23A55A]" : "bg-[#80848E]"
+            online ? "bg-[#30D158]" : "bg-[#636366]"
           }`}
           style={{ borderColor: ringColor }}
           title={online ? "Online" : "Offline"}

@@ -10,7 +10,7 @@ import {
   X,
 } from "lucide-react";
 import type { Profile } from "@/types/chat";
-import { getDisplayName } from "@/lib/utils";
+import { getCoverGradient, getDisplayName } from "@/lib/utils";
 import { Avatar } from "./Avatar";
 
 interface MemberProfileCardProps {
@@ -64,7 +64,7 @@ export function MemberProfileCard({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[3px]"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/65 p-3 backdrop-blur-[4px] sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={`${displayName} profile`}
@@ -72,39 +72,48 @@ export function MemberProfileCard({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-xs overflow-hidden rounded-2xl border border-white/10 bg-[#161618]/95 shadow-2xl backdrop-blur-xl">
-        {/* Accent Banner */}
+      <div className="nerv-scroll-thin max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-[28px] border border-white/[0.12] bg-[#1C1C1E]/95 shadow-[0_24px_80px_rgba(0,0,0,0.65)] backdrop-blur-2xl">
+        {/* Full-bleed Cover Picture */}
         <div
-          className="relative h-20 w-full"
-          style={{ backgroundColor: accentColor }}
+          className="relative h-36 w-full overflow-hidden"
+          style={{ background: getCoverGradient(accentColor) }}
         >
-          <div className="absolute inset-0 bg-gradient-to-t from-[#161618]/65 via-transparent to-black/15" />
+          {member.banner_url && (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img
+              src={member.banner_url}
+              alt={`${displayName} cover`}
+              className="absolute inset-0 h-full w-full object-cover"
+            />
+          )}
+          <div className="absolute inset-0 bg-gradient-to-t from-[#1C1C1E]/80 via-black/10 to-black/20" />
           <button
             type="button"
             onClick={onClose}
             aria-label="Close profile card"
-            className="absolute right-3 top-3 rounded-full bg-black/45 p-1.5 text-white/90 transition hover:bg-black/70 hover:text-white"
+            className="absolute right-3.5 top-3.5 flex h-8 w-8 items-center justify-center rounded-full bg-black/45 text-white/90 backdrop-blur-md transition hover:bg-black/70 hover:text-white"
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="px-4 pb-4">
-          {/* Avatar + Status Pill */}
-          <div className="-mt-9 mb-3 flex items-end justify-between gap-2">
-            <div className="rounded-full bg-[#161618] p-1">
+        <div className="px-5 pb-5">
+          {/* Profile Picture + Presence */}
+          <div className="-mt-11 mb-3 flex items-end justify-between gap-2">
+            <div className="rounded-full bg-[#1C1C1E] p-1 shadow-lg">
               <Avatar
                 name={displayName}
                 color={accentColor}
+                src={member.avatar_url}
                 size="lg"
                 online={isOnline}
                 showStatus
-                ringColor="#161618"
+                ringColor="#1C1C1E"
               />
             </div>
 
             <span
-              className={`mb-1 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+              className={`mb-1 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium backdrop-blur-md ${
                 isOnline
                   ? "border-[#30D158]/30 bg-[#30D158]/15 text-[#66E383]"
                   : "border-white/[0.08] bg-white/[0.05] text-[#8E8E93]"
@@ -119,10 +128,10 @@ export function MemberProfileCard({
             </span>
           </div>
 
-          {/* Identity Block */}
+          {/* Identity */}
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-1.5">
-              <h2 className="truncate text-base font-bold tracking-tight text-[#F5F5F7]">
+              <h2 className="truncate text-xl font-bold tracking-tight text-[#F5F5F7]">
                 {displayName}
               </h2>
               {isSelf && (
@@ -131,9 +140,9 @@ export function MemberProfileCard({
                 </span>
               )}
               {isMemberAdmin && (
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#0A84FF]/35 bg-[#0A84FF]/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#64B5FF]">
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#0A84FF]/25 bg-[#0A84FF]/12 px-2 py-0.5 text-[10px] font-medium text-[#7CC0FF]">
                   <Shield className="h-2.5 w-2.5" />
-                  ADMIN
+                  Admin
                 </span>
               )}
             </div>
@@ -153,8 +162,8 @@ export function MemberProfileCard({
             </div>
           )}
 
-          {/* Custom Bio / Status */}
-          <div className="mt-3 space-y-2.5 rounded-xl border border-white/[0.06] bg-[#0D0D0F]/80 p-3">
+          {/* Bio & Details */}
+          <div className="mt-3 space-y-2.5 rounded-2xl border border-white/[0.06] bg-[#141416]/80 p-3.5">
             {statusText && (
               <div>
                 <p className="mb-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#8E8E93]">
@@ -168,15 +177,15 @@ export function MemberProfileCard({
 
             <div>
               <p className="mb-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#8E8E93]">
-                About
+                Bio
               </p>
               {bioText ? (
-                <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-[#E5E5EA]">
+                <p className="whitespace-pre-wrap break-words text-[13px] leading-relaxed text-[#E5E5EA]">
                   {bioText}
                 </p>
               ) : (
                 <p className="text-xs italic text-[#636366]">
-                  No custom bio yet.
+                  No bio yet.
                 </p>
               )}
             </div>
@@ -197,7 +206,7 @@ export function MemberProfileCard({
                     onClose();
                     onEditOwnProfile();
                   }}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-b from-[#0A84FF] to-[#0066CC] px-3 py-2 text-xs font-medium text-white transition hover:brightness-110"
+                  className="flex w-full items-center justify-center gap-1.5 rounded-full bg-gradient-to-b from-[#0A84FF] to-[#0066CC] px-3 py-2.5 text-xs font-semibold text-white transition hover:brightness-110"
                 >
                   <Pencil className="h-3.5 w-3.5" />
                   Edit Profile
@@ -211,7 +220,7 @@ export function MemberProfileCard({
                     onClose();
                     onAdminRename(member);
                   }}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.05] px-3 py-2 text-xs font-medium text-[#F5F5F7] transition hover:bg-white/[0.1]"
+                  className="flex w-full items-center justify-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.05] px-3 py-2.5 text-xs font-medium text-[#F5F5F7] transition hover:bg-white/[0.1]"
                 >
                   <Pencil className="h-3.5 w-3.5 text-[#0A84FF]" />
                   Change Display Name
@@ -225,7 +234,7 @@ export function MemberProfileCard({
                     onClose();
                     onAdminKick(member);
                   }}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#FF453A]/30 bg-[#FF453A]/12 px-3 py-2 text-xs font-medium text-[#FF8A82] transition hover:bg-[#FF453A] hover:text-white"
+                  className="flex w-full items-center justify-center gap-1.5 rounded-full border border-[#FF453A]/30 bg-[#FF453A]/12 px-3 py-2.5 text-xs font-medium text-[#FF8A82] transition hover:bg-[#FF453A] hover:text-white"
                 >
                   <UserX className="h-3.5 w-3.5" />
                   Kick / Remove Member

@@ -18,6 +18,13 @@ alter table public.profiles
   add column if not exists role text not null default 'member'
   check (role in ('admin', 'member'));
 
+-- 1c. Profile pictures, cover banner, and bio — safe to re-run
+alter table public.profiles
+  add column if not exists avatar_url text,
+  add column if not exists banner_url text,
+  add column if not exists bio text,
+  add column if not exists status text;
+
 -- 2. Text channels table
 create table if not exists public.channels (
   id uuid primary key default gen_random_uuid(),

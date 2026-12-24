@@ -107,6 +107,53 @@ export const ALLOWED_MEDIA_TYPES = [
 
 export const ACCEPT_MEDIA_STRING = ALLOWED_MEDIA_TYPES.join(",");
 
+export const ALLOWED_IMAGE_TYPES = ALLOWED_MEDIA_TYPES.filter((type) =>
+  type.startsWith("image/")
+);
+
+export const ACCEPT_IMAGE_STRING = ALLOWED_IMAGE_TYPES.join(",");
+
+/** Subtle Apple-style cover gradient derived from a member's avatar color. */
+export function getCoverGradient(color: string): string {
+  const raw = (color || "#0A84FF").replace("#", "");
+  const hex =
+    raw.length === 3
+      ? raw
+          .split("")
+          .map((c) => c + c)
+          .join("")
+      : raw;
+  const r = Number.parseInt(hex.slice(0, 2), 16);
+  const g = Number.parseInt(hex.slice(2, 4), 16);
+  const b = Number.parseInt(hex.slice(4, 6), 16);
+
+  if ([r, g, b].some((v) => Number.isNaN(v))) {
+    return "linear-gradient(135deg, rgba(10,132,255,0.42), rgba(88,101,242,0.14) 60%, rgba(13,13,15,0.7))";
+  }
+
+  return `linear-gradient(135deg, rgba(${r}, ${g}, ${b}, 0.45) 0%, rgba(${r}, ${g}, ${b}, 0.16) 55%, rgba(13, 13, 15, 0.72) 100%)`;
+}
+
+export function validateProfileImage(
+  file: File
+): { ok: true } | { ok: false; error: string } {
+  if (!(ALLOWED_IMAGE_TYPES as readonly string[]).includes(file.type)) {
+    return {
+      ok: false,
+      error: "Choose a JPEG, PNG, GIF, or WebP image.",
+    };
+  }
+
+  if (file.size > MAX_MEDIA_SIZE_BYTES) {
+    return {
+      ok: false,
+      error: `Image is ${formatFileSize(file.size)}. Maximum allowed size is 50 MB.`,
+    };
+  }
+
+  return { ok: true };
+}
+
 export type MediaAttachmentType = "image" | "video";
 
 const MIME_EXTENSION_MAP: Record<string, string> = {

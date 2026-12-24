@@ -1,6 +1,6 @@
 # Hearth — Friend Group Chat PWA
 
-A dark-mode, Discord-style Progressive Web App built with **Next.js (App Router)**, **Tailwind CSS**, and **Supabase** for authentication, real-time text chat channels, typing indicators, and online member presence — plus **LiveKit Cloud** voice channels.
+A dark-mode, iMessage/Telegram-inspired Progressive Web App built with **Next.js (App Router)**, **Tailwind CSS**, and **Supabase** for authentication, real-time text chat channels, typing indicators, and online member presence — plus **LiveKit Cloud** voice channels.
 
 ---
 
@@ -107,9 +107,9 @@ Then:
 ---
 
 ## Features Included
-- Dark-mode Discord-inspired layout (server rail, collapsible channel categories, chat feed, toggleable member list, mobile drawers)
+- Dark-mode iMessage/Telegram-inspired layout (collapsible channel categories, chat feed, centered Room Info & Members sheet, mobile drawers)
 - Email/password authentication with display name & avatar color picker
-- Profile settings modal (update display name & avatar color live across all members)
+- Profile settings modal with Cover Picture & Profile Picture uploads to `chat-media`, display name, and bio (gradient cover fallback based on avatar color)
 - Real-time messages, edits, deletes, and unread channel indicators via Supabase Realtime
 - Live online/offline member list via Supabase Presence
 - Live typing indicators via Supabase Broadcast

@@ -61,7 +61,7 @@ import {
 } from "@/lib/utils";
 import { Avatar } from "./Avatar";
 import { CreateChannelModal } from "./CreateChannelModal";
-import { MemberListPanel } from "./MemberListPanel";
+import { RoomInfoSheet } from "./RoomInfoSheet";
 import { MemberProfileCard } from "./MemberProfileCard";
 import { ProfileModal } from "./ProfileModal";
 import { VoiceRoom } from "./VoiceRoom";
@@ -155,7 +155,7 @@ export function ChatWorkspace({
     new Set()
   );
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [memberListOpen, setMemberListOpen] = useState(false);
+  const [roomInfoOpen, setRoomInfoOpen] = useState(false);
   const [selectedProfileMember, setSelectedProfileMember] =
     useState<Profile | null>(null);
   const [showCreateChannel, setShowCreateChannel] = useState<{
@@ -1015,12 +1015,18 @@ export function ChatWorkspace({
   const handleSaveProfile = async (updates: {
     display_name: string;
     avatar_color: string;
+    bio: string;
+    avatar_url: string | null;
+    banner_url: string | null;
   }): Promise<string | null> => {
     const { data, error } = await supabase
       .from("profiles")
       .update({
         display_name: updates.display_name,
         avatar_color: updates.avatar_color,
+        bio: updates.bio || null,
+        avatar_url: updates.avatar_url,
+        banner_url: updates.banner_url,
       })
       .eq("id", profile.id)
       .select()
@@ -1482,7 +1488,12 @@ export function ChatWorkspace({
                   key={member.user_id}
                   className="flex items-center gap-2 rounded-lg px-1.5 py-0.5 text-xs text-[#AEAEB2]"
                 >
-                  <Avatar name={memberName} color={memberColor} size="xs" />
+                  <Avatar
+                    name={memberName}
+                    color={memberColor}
+                    src={memberProfile?.avatar_url}
+                    size="xs"
+                  />
                   <span className="truncate">
                     {memberName}
                     {member.user_id === profile.id && (
@@ -1504,6 +1515,7 @@ export function ChatWorkspace({
     const isMenuOpen = openMemberMenuId === member.id;
     const isSelf = member.id === profile.id;
     const displayName = getDisplayName(member);
+    const bioText = member.bio?.trim() || member.status?.trim() || "";
 
     return (
       <div
@@ -1519,10 +1531,16 @@ export function ChatWorkspace({
               : "opacity-55 hover:bg-white/[0.04] hover:opacity-80"
         }`}
       >
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+        <button
+          type="button"
+          onClick={() => setSelectedProfileMember(member)}
+          aria-label={`View profile for ${displayName}`}
+          className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+        >
           <Avatar
             name={displayName}
             color={member.avatar_color}
+            src={member.avatar_url}
             size="sm"
             online={isOnline}
             showStatus
@@ -1543,13 +1561,17 @@ export function ChatWorkspace({
             </p>
             <p
               className={`truncate text-[11px] ${
-                isOnline ? "text-[#30D158]" : "text-[#8E8E93]"
+                bioText
+                  ? "text-[#8E8E93]"
+                  : isOnline
+                    ? "text-[#30D158]"
+                    : "text-[#8E8E93]"
               }`}
             >
-              {isOnline ? "Active" : `@${member.username}`}
+              {bioText || (isOnline ? "Active" : `@${member.username}`)}
             </p>
           </div>
-        </div>
+        </button>
 
         {isAdmin && (
           <div className="relative shrink-0" data-member-menu="true">
@@ -1838,6 +1860,7 @@ export function ChatWorkspace({
           <Avatar
             name={getDisplayName(profile)}
             color={profile.avatar_color}
+            src={profile.avatar_url}
             size="sm"
             online
             showStatus
@@ -1935,66 +1958,65 @@ export function ChatWorkspace({
             >
               <Menu className="h-5 w-5" />
             </button>
-            <div className="flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setRoomInfoOpen(true)}
+              title="Room info & members"
+              aria-label="Open room info and members"
+              className="group -ml-1.5 flex min-w-0 items-center gap-2 rounded-full px-1.5 py-1 transition hover:bg-white/[0.07]"
+            >
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-[#0A84FF]">
                 <Hash className="h-4 w-4" />
               </span>
-              <div className="min-w-0">
-                <h1 className="truncate text-[15px] font-semibold tracking-tight text-[#F5F5F7]">
-                  {activeChannel?.name ?? "rooms"}
-                </h1>
+              <div className="min-w-0 text-left">
+                <div className="flex items-center gap-1">
+                  <h1 className="truncate text-[15px] font-semibold tracking-tight text-[#F5F5F7]">
+                    {activeChannel?.name ?? "rooms"}
+                  </h1>
+                  <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#8E8E93] transition group-hover:text-[#F5F5F7]" />
+                </div>
                 {activeChannel?.topic && (
                   <p className="hidden truncate text-[11px] text-[#8E8E93] sm:block">
                     {activeChannel.topic}
                   </p>
                 )}
               </div>
-            </div>
+            </button>
           </div>
 
-          {/* Active Member Avatars Stack */}
-          <div className="flex shrink-0 items-center gap-2.5">
-            <div className="flex -space-x-2">
-              {onlineMembers.slice(0, 5).map((member) => (
+          {/* Member Count Pill — opens the Room Info & Members Sheet */}
+          <button
+            type="button"
+            onClick={() => setRoomInfoOpen(true)}
+            title="Room info & members"
+            aria-label={`Room info — ${onlineMembers.length} online, ${onlineMembers.length + offlineMembers.length} members`}
+            className="flex shrink-0 items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.04] py-1 pl-2 pr-2.5 transition hover:bg-white/[0.09]"
+          >
+            <div className="hidden -space-x-2 sm:flex">
+              {onlineMembers.slice(0, 3).map((member) => (
                 <div
                   key={member.id}
                   title={getDisplayName(member)}
-                  className="rounded-full ring-2 ring-[#0D0D0F]"
+                  className="rounded-full ring-2 ring-[#1C1C1E]"
                 >
                   <Avatar
                     name={getDisplayName(member)}
                     color={member.avatar_color}
+                    src={member.avatar_url}
                     size="xs"
                   />
                 </div>
               ))}
-              {onlineMembers.length > 5 && (
-                <div className="flex h-6 w-6 items-center justify-center rounded-full bg-[#262629] text-[10px] font-semibold text-[#F5F5F7] ring-2 ring-[#0D0D0F]">
-                  +{onlineMembers.length - 5}
-                </div>
-              )}
             </div>
-            <span className="hidden items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-[#AEAEB2] sm:inline-flex">
+            <span className="flex items-center gap-1.5 text-[11px] font-medium text-[#E5E5EA]">
               <span className="h-1.5 w-1.5 rounded-full bg-[#30D158]" />
-              {onlineMembers.length} online
+              <span>{onlineMembers.length} online</span>
+              <span className="text-[#636366]">·</span>
+              <Users className="h-3 w-3 text-[#AEAEB2]" />
+              <span>{onlineMembers.length + offlineMembers.length}</span>
             </span>
-            <button
-              type="button"
-              onClick={() => setMemberListOpen((prev) => !prev)}
-              title={memberListOpen ? "Hide members" : "Show members"}
-              aria-label={
-                memberListOpen ? "Hide member list" : "Show member list"
-              }
-              aria-expanded={memberListOpen}
-              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition ${
-                memberListOpen
-                  ? "border-[#0A84FF]/40 bg-[#0A84FF]/20 text-[#64B5FF]"
-                  : "border-white/[0.08] bg-white/[0.04] text-[#AEAEB2] hover:bg-white/[0.1] hover:text-[#F5F5F7]"
-              }`}
-            >
-              <Users className="h-4 w-4" />
-            </button>
-          </div>
+            <ChevronDown className="h-3 w-3 text-[#8E8E93]" />
+          </button>
         </header>
 
         {/* Error banner */}
@@ -2124,6 +2146,7 @@ export function ChatWorkspace({
                                   <Avatar
                                     name={authorName}
                                     color={authorColor}
+                                    src={author?.avatar_url}
                                     size="xs"
                                   />
                                 )}
@@ -2536,19 +2559,34 @@ export function ChatWorkspace({
         </div>
       </main>
 
-      {/* Collapsible Right-Hand Member List Panel */}
-      <MemberListPanel
-        isOpen={memberListOpen}
-        onClose={() => setMemberListOpen(false)}
+      {/* iMessage-style Room Info & Members Sheet */}
+      <RoomInfoSheet
+        isOpen={roomInfoOpen}
+        onClose={() => setRoomInfoOpen(false)}
+        channelName={activeChannel?.name ?? null}
+        channelTopic={activeChannel?.topic ?? null}
         onlineMembers={onlineMembers}
         offlineMembers={offlineMembers}
         currentUserId={profile.id}
+        isAdmin={isAdmin}
         voiceChannelNameByUserId={voiceChannelNameByUserId}
         selectedMemberId={activeProfileCardMember?.id ?? null}
         onSelectMember={(member) => setSelectedProfileMember(member)}
+        onAdminRename={(member) => {
+          setRoomInfoOpen(false);
+          setMemberToRename(member);
+          setMemberNicknameValue(getDisplayName(member));
+        }}
+        onAdminKick={(member) => {
+          setRoomInfoOpen(false);
+          setMemberToKick(member);
+        }}
+        onCopyInvite={handleCopyInvite}
+        inviteCopied={inviteCopied}
+        suppressEscape={Boolean(activeProfileCardMember)}
       />
 
-      {/* Member Mini Profile Card */}
+      {/* Full-Bleed Member Profile Card */}
       {activeProfileCardMember && (
         <MemberProfileCard
           member={activeProfileCardMember}
@@ -2559,12 +2597,19 @@ export function ChatWorkspace({
             voiceChannelNameByUserId.get(activeProfileCardMember.id) ?? null
           }
           onClose={() => setSelectedProfileMember(null)}
-          onEditOwnProfile={() => setShowProfileModal(true)}
+          onEditOwnProfile={() => {
+            setRoomInfoOpen(false);
+            setShowProfileModal(true);
+          }}
           onAdminRename={(member) => {
+            setRoomInfoOpen(false);
             setMemberToRename(member);
             setMemberNicknameValue(getDisplayName(member));
           }}
-          onAdminKick={(member) => setMemberToKick(member)}
+          onAdminKick={(member) => {
+            setRoomInfoOpen(false);
+            setMemberToKick(member);
+          }}
         />
       )}
 
