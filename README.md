@@ -1,4 +1,4 @@
-# Hearth — Friend Group Chat PWA
+# Nerv — Friend Group Chat PWA
 
 A dark-mode, iMessage/Telegram-inspired Progressive Web App built with **Next.js (App Router)**, **Tailwind CSS**, and **Supabase** for authentication, real-time text chat channels, typing indicators, and online member presence — plus **LiveKit Cloud** voice channels.
 
