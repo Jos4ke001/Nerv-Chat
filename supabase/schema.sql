@@ -23,6 +23,11 @@ create table if not exists public.channels (
   created_at timestamptz not null default now()
 );
 
+-- 2b. Channel type (text | voice) — added after initial release, safe to re-run
+alter table public.channels
+  add column if not exists type text not null default 'text'
+  check (type in ('text','voice'));
+
 -- 3. Messages table
 create table if not exists public.messages (
   id uuid primary key default gen_random_uuid(),

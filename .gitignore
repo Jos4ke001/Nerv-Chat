@@ -42,3 +42,6 @@ next-env.d.ts
 
 .vercel
 .env*
+
+# Commit the env template so others can copy it (real .env* files stay ignored)
+!.env.local.example

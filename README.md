@@ -1,6 +1,6 @@
 # Hearth — Friend Group Chat PWA
 
-A dark-mode, Discord-style Progressive Web App built with **Next.js (App Router)**, **Tailwind CSS**, and **Supabase** for authentication, real-time text chat channels, typing indicators, and online member presence.
+A dark-mode, Discord-style Progressive Web App built with **Next.js (App Router)**, **Tailwind CSS**, and **Supabase** for authentication, real-time text chat channels, typing indicators, and online member presence — plus **LiveKit Cloud** voice channels.
 
 ---
 
@@ -55,6 +55,44 @@ Open `http://localhost:3000` in your browser. If your keys aren't pasted yet, He
 
 ---
 
+## Voice Channels (LiveKit Cloud)
+
+Hearth includes Discord-style **voice channels** powered by [LiveKit Cloud](https://cloud.livekit.io). Audio is routed through a LiveKit project you create yourself — the app never sees your API secret in the browser.
+
+### 1. Create a LiveKit Project
+1. Sign up at [cloud.livekit.io](https://cloud.livekit.io) and create a project.
+2. Open your project's **Settings** page.
+
+### 2. Copy Your Credentials
+- **API Key** and **API Secret** — server-only; the secret is used solely by the `/api/livekit/token` route to sign join tokens.
+- **WebSocket URL** — looks like `wss://your-project.livekit.cloud`.
+
+### 3. Add Them to `.env.local`
+Append to [.env.local](./.env.local) (a template lives at `.env.local.example`):
+
+```env
+LIVEKIT_API_KEY=YOUR_LIVEKIT_API_KEY
+LIVEKIT_API_SECRET=YOUR_LIVEKIT_API_SECRET
+NEXT_PUBLIC_LIVEKIT_URL=wss://your-project.livekit.cloud
+```
+
+Then restart `npm run dev` so Next.js loads the new variables.
+
+### 4. Update the Database (If Needed)
+If your Supabase project was created **before** voice channels existed, re-run [`supabase/schema.sql`](./supabase/schema.sql) in the SQL Editor. It is safe to re-run — it adds the `type` column (`text` | `voice`) to `channels` with `add column if not exists`.
+
+### 5. Deploying to Vercel
+Vercel does not read `.env.local`. Add the same three variables under **Project → Settings → Environment Variables**.
+
+### Using Voice Channels
+- Click the **+** next to a category and pick **Voice** as the room type.
+- Click a voice channel in the sidebar to join — a voice bar appears at the bottom of the screen.
+- Toggle your mic with the mic button; leave with the red phone button.
+- The connection stays alive while you switch text channels; joining another voice channel leaves the current one.
+- Without LiveKit env vars set, clicking a voice channel shows a "not configured" message instead of crashing.
+
+---
+
 ## Install as a PWA (Desktop & Phone)
 Build and run in production mode so the service worker registers:
 ```bash
@@ -75,5 +113,6 @@ Then:
 - Real-time messages, edits, deletes, and unread channel indicators via Supabase Realtime
 - Live online/offline member list via Supabase Presence
 - Live typing indicators via Supabase Broadcast
-- Create new text channels right from the sidebar
+- Create new text or voice channels right from the sidebar
+- Discord-style voice channels (LiveKit Cloud): join/leave, mute, speaking indicators, and a persistent voice bar that survives channel switching
 - Installable Progressive Web App with Web App Manifest, custom icons, and lightweight service worker
