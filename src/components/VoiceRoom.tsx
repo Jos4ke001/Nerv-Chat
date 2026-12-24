@@ -20,8 +20,8 @@ interface VoiceRoomProps {
   onLeave: () => void;
 }
 
-const BAR_CLASSES =
-  "safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.08] bg-[#161618]/95 backdrop-blur-xl";
+const DOCK_CLASSES =
+  "shrink-0 border-t border-white/[0.08] bg-[#141416]/95 px-3 py-2.5";
 
 function colorForIdentity(identity: string): string {
   let hash = 0;
@@ -84,9 +84,9 @@ export function VoiceRoom({ channelId, channelName, onLeave }: VoiceRoomProps) {
 
   if (error || !serverUrl) {
     return (
-      <div className={BAR_CLASSES}>
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3">
-          <p className="min-w-0 truncate text-sm text-[#FF8A82]">
+      <div className={DOCK_CLASSES}>
+        <div className="flex items-center justify-between gap-2">
+          <p className="min-w-0 truncate text-xs text-[#FF8A82]">
             {error ?? "Voice is not configured — set NEXT_PUBLIC_LIVEKIT_URL."}
           </p>
           <LeaveButton onLeave={onLeave} />
@@ -97,11 +97,11 @@ export function VoiceRoom({ channelId, channelName, onLeave }: VoiceRoomProps) {
 
   if (!token) {
     return (
-      <div className={BAR_CLASSES}>
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3">
-          <p className="flex min-w-0 items-center gap-2 text-sm text-[#AEAEB2]">
-            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#0A84FF]" />
-            <span className="truncate">Joining #{channelName}…</span>
+      <div className={DOCK_CLASSES}>
+        <div className="flex items-center justify-between gap-2">
+          <p className="flex min-w-0 items-center gap-2 text-xs text-[#AEAEB2]">
+            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#0A84FF]" />
+            <span className="truncate">Joining {channelName}…</span>
           </p>
           <LeaveButton onLeave={onLeave} />
         </div>
@@ -138,39 +138,28 @@ function VoiceBar({
   const isConnected = room.state === ConnectionState.Connected;
 
   return (
-    <div className={BAR_CLASSES}>
-      <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-2.5">
+    <div className={DOCK_CLASSES}>
+      <div className="flex items-center justify-between gap-2">
         {/* Room label */}
-        <div className="flex shrink-0 items-center gap-2">
-          <span className="relative flex h-8 w-8 items-center justify-center rounded-full bg-[#30D158]/15">
-            <Volume2 className="h-4 w-4 text-[#30D158]" />
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#30D158]/15">
+            <Volume2 className="h-3.5 w-3.5 text-[#30D158]" />
             {isConnected && (
               <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[#30D158]" />
             )}
           </span>
-          <div className="hidden min-w-0 sm:block">
-            <p className="truncate text-sm font-semibold text-[#F5F5F7]">
+          <div className="min-w-0 leading-tight">
+            <p className="truncate text-xs font-semibold text-[#F5F5F7]">
               {channelName}
             </p>
-            <p className="truncate text-[11px] text-[#8E8E93]">
+            <p className="truncate text-[11px] text-[#30D158]">
               {isConnected ? `${participants.length} in room` : "Connecting…"}
             </p>
           </div>
         </div>
 
-        {/* Participants */}
-        <div className="nerv-scroll-thin flex min-w-0 flex-1 items-center gap-3 overflow-x-auto py-0.5">
-          {participants.map((participant) => (
-            <ParticipantChip
-              key={participant.identity}
-              participant={participant}
-              isSelf={participant.identity === localParticipant.identity}
-            />
-          ))}
-        </div>
-
         {/* Controls */}
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
             onClick={() => {
@@ -184,7 +173,7 @@ function VoiceBar({
             aria-label={
               isMicrophoneEnabled ? "Mute microphone" : "Unmute microphone"
             }
-            className={`rounded-full p-2 transition ${
+            className={`rounded-full p-1.5 transition ${
               isMicrophoneEnabled
                 ? "text-[#AEAEB2] hover:bg-white/[0.08] hover:text-[#F5F5F7]"
                 : "bg-[#FF453A]/20 text-[#FF8A82] hover:bg-[#FF453A]/30"
@@ -204,12 +193,25 @@ function VoiceBar({
             }}
             title="Leave voice"
             aria-label="Leave voice"
-            className="rounded-full bg-[#FF453A]/15 p-2 text-[#FF8A82] transition hover:bg-[#FF453A]/30"
+            className="rounded-full bg-[#FF453A]/15 p-1.5 text-[#FF8A82] transition hover:bg-[#FF453A]/30"
           >
             <PhoneOff className="h-4 w-4" />
           </button>
         </div>
       </div>
+
+      {/* Participants */}
+      {participants.length > 0 && (
+        <div className="nerv-scroll-thin mt-2 flex max-h-24 flex-wrap items-center gap-x-2.5 gap-y-1.5 overflow-y-auto border-t border-white/[0.05] pt-2">
+          {participants.map((participant) => (
+            <ParticipantChip
+              key={participant.identity}
+              participant={participant}
+              isSelf={participant.identity === localParticipant.identity}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

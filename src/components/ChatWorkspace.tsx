@@ -32,7 +32,12 @@ import {
   X,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import type { Channel, ChatMessage, Profile } from "@/types/chat";
+import type {
+  Channel,
+  ChatMessage,
+  PresenceMember,
+  Profile,
+} from "@/types/chat";
 import {
   formatCompactTime,
   formatDateDivider,
@@ -98,6 +103,9 @@ export function ChatWorkspace({
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(
     () => new Set([initialProfile.id])
   );
+  const [voicePresenceByChannel, setVoicePresenceByChannel] = useState<
+    Record<string, PresenceMember[]>
+  >({});
   const [typingUsers, setTypingUsers] = useState<Record<string, string>>({});
 
   const [loadingChannels, setLoadingChannels] = useState(true);
@@ -132,6 +140,10 @@ export function ChatWorkspace({
   );
 
   const activeChannelIdRef = useRef<string | null>(null);
+  const activeVoiceChannelIdRef = useRef<string | null>(null);
+  const profileRef = useRef<Profile>(profile);
+  const globalChannelRef = useRef<RealtimeChannel | null>(null);
+  const globalChannelSubscribedRef = useRef(false);
   const messagesScrollRef = useRef<HTMLDivElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const typingChannelRef = useRef<RealtimeChannel | null>(null);
@@ -144,6 +156,14 @@ export function ChatWorkspace({
   useEffect(() => {
     activeChannelIdRef.current = activeChannelId;
   }, [activeChannelId]);
+
+  useEffect(() => {
+    activeVoiceChannelIdRef.current = activeVoiceChannelId;
+  }, [activeVoiceChannelId]);
+
+  useEffect(() => {
+    profileRef.current = profile;
+  }, [profile]);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -328,13 +348,36 @@ export function ChatWorkspace({
         },
       },
     });
+    globalChannelRef.current = globalChannel;
 
     globalChannel
       .on("presence", { event: "sync" }, () => {
-        const state = globalChannel.presenceState();
+        const state = globalChannel.presenceState<PresenceMember>();
         const online = new Set<string>(Object.keys(state));
         online.add(profile.id);
         setOnlineUserIds(online);
+
+        const byVoiceChannel: Record<string, PresenceMember[]> = {};
+        for (const [key, presences] of Object.entries(state)) {
+          const latest = presences[presences.length - 1];
+          const voiceChannelId = latest?.voice_channel_id;
+          if (!voiceChannelId) continue;
+
+          const uid = latest.user_id || key;
+          const list = byVoiceChannel[voiceChannelId] ?? [];
+          if (!list.some((m) => m.user_id === uid)) {
+            list.push({
+              user_id: uid,
+              username: latest.username ?? "",
+              display_name: latest.display_name ?? "",
+              avatar_color: latest.avatar_color ?? "#0A84FF",
+              online_at: latest.online_at ?? "",
+              voice_channel_id: voiceChannelId,
+            });
+            byVoiceChannel[voiceChannelId] = list;
+          }
+        }
+        setVoicePresenceByChannel(byVoiceChannel);
       })
       .on(
         "postgres_changes",
@@ -464,17 +507,38 @@ export function ChatWorkspace({
       )
       .subscribe(async (status: string) => {
         if (status === "SUBSCRIBED") {
+          globalChannelSubscribedRef.current = true;
+          const currentProfile = profileRef.current;
           await globalChannel.track({
-            user_id: profile.id,
+            user_id: currentProfile.id,
+            username: currentProfile.username,
+            display_name: getDisplayName(currentProfile),
+            avatar_color: currentProfile.avatar_color,
             online_at: new Date().toISOString(),
+            voice_channel_id: activeVoiceChannelIdRef.current,
           });
         }
       });
 
     return () => {
+      globalChannelSubscribedRef.current = false;
+      globalChannelRef.current = null;
       supabase.removeChannel(globalChannel);
     };
   }, [supabase, profile.id, onProfileUpdated, scrollToBottom]);
+
+  // Sync active voice channel presence whenever the user joins/leaves/updates profile
+  useEffect(() => {
+    if (!globalChannelSubscribedRef.current || !globalChannelRef.current) return;
+    globalChannelRef.current.track({
+      user_id: profile.id,
+      username: profile.username,
+      display_name: getDisplayName(profile),
+      avatar_color: profile.avatar_color,
+      online_at: new Date().toISOString(),
+      voice_channel_id: activeVoiceChannelId,
+    });
+  }, [activeVoiceChannelId, profile]);
 
   // Typing indicator broadcast channel scoped to active channel
   useEffect(() => {
@@ -917,41 +981,101 @@ export function ChatWorkspace({
                             : ch.id === activeChannelId;
                           const hasUnread = !isVoice && unreadChannels.has(ch.id);
                           const ChannelIcon = isVoice ? Volume2 : Hash;
+                          const voiceParticipants = isVoice
+                            ? [...(voicePresenceByChannel[ch.id] ?? [])].sort(
+                                (a, b) => {
+                                  const nameA =
+                                    getDisplayName(profileMap.get(a.user_id)) ||
+                                    a.display_name ||
+                                    a.username;
+                                  const nameB =
+                                    getDisplayName(profileMap.get(b.user_id)) ||
+                                    b.display_name ||
+                                    b.username;
+                                  return nameA.localeCompare(nameB);
+                                }
+                              )
+                            : [];
                           return (
-                            <button
-                              key={ch.id}
-                              type="button"
-                              onClick={() =>
-                                isVoice
-                                  ? handleJoinVoiceChannel(ch.id)
-                                  : handleSelectChannel(ch.id)
-                              }
-                              className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm transition ${
-                                isActive
-                                  ? isVoice
-                                    ? "bg-[#30D158]/15 font-semibold text-[#F5F5F7] ring-1 ring-[#30D158]/35"
-                                    : "bg-[#0A84FF]/18 font-semibold text-[#F5F5F7] ring-1 ring-[#0A84FF]/30"
-                                  : hasUnread
-                                    ? "font-semibold text-[#F5F5F7] hover:bg-white/[0.06]"
-                                    : "text-[#AEAEB2] hover:bg-white/[0.05] hover:text-[#F5F5F7]"
-                              }`}
-                            >
-                              <span className="flex min-w-0 items-center gap-2">
-                                <ChannelIcon
-                                  className={`h-4 w-4 shrink-0 ${
-                                    isActive
-                                      ? isVoice
-                                        ? "text-[#30D158]"
-                                        : "text-[#0A84FF]"
-                                      : "text-[#636366]"
-                                  }`}
-                                />
-                                <span className="truncate">{ch.name}</span>
-                              </span>
-                              {hasUnread && !isActive && (
-                                <span className="h-2 w-2 shrink-0 rounded-full bg-[#0A84FF]" />
+                            <div key={ch.id}>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  isVoice
+                                    ? handleJoinVoiceChannel(ch.id)
+                                    : handleSelectChannel(ch.id)
+                                }
+                                className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm transition ${
+                                  isActive
+                                    ? isVoice
+                                      ? "bg-[#30D158]/15 font-semibold text-[#F5F5F7] ring-1 ring-[#30D158]/35"
+                                      : "bg-[#0A84FF]/18 font-semibold text-[#F5F5F7] ring-1 ring-[#0A84FF]/30"
+                                    : hasUnread
+                                      ? "font-semibold text-[#F5F5F7] hover:bg-white/[0.06]"
+                                      : "text-[#AEAEB2] hover:bg-white/[0.05] hover:text-[#F5F5F7]"
+                                }`}
+                              >
+                                <span className="flex min-w-0 items-center gap-2">
+                                  <ChannelIcon
+                                    className={`h-4 w-4 shrink-0 ${
+                                      isActive
+                                        ? isVoice
+                                          ? "text-[#30D158]"
+                                          : "text-[#0A84FF]"
+                                        : "text-[#636366]"
+                                    }`}
+                                  />
+                                  <span className="truncate">{ch.name}</span>
+                                </span>
+                                {hasUnread && !isActive && (
+                                  <span className="h-2 w-2 shrink-0 rounded-full bg-[#0A84FF]" />
+                                )}
+                                {isVoice && voiceParticipants.length > 0 && (
+                                  <span className="shrink-0 rounded-full bg-[#30D158]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#30D158]">
+                                    {voiceParticipants.length}
+                                  </span>
+                                )}
+                              </button>
+
+                              {isVoice && voiceParticipants.length > 0 && (
+                                <div className="ml-5 mt-1 space-y-1 border-l border-white/[0.08] pl-2.5">
+                                  {voiceParticipants.map((member) => {
+                                    const memberProfile = profileMap.get(
+                                      member.user_id
+                                    );
+                                    const memberName = memberProfile
+                                      ? getDisplayName(memberProfile)
+                                      : member.display_name ||
+                                        member.username ||
+                                        "Friend";
+                                    const memberColor =
+                                      memberProfile?.avatar_color ||
+                                      member.avatar_color ||
+                                      "#0A84FF";
+                                    return (
+                                      <div
+                                        key={member.user_id}
+                                        className="flex items-center gap-2 rounded-lg px-1.5 py-0.5 text-xs text-[#AEAEB2]"
+                                      >
+                                        <Avatar
+                                          name={memberName}
+                                          color={memberColor}
+                                          size="xs"
+                                        />
+                                        <span className="truncate">
+                                          {memberName}
+                                          {member.user_id === profile.id && (
+                                            <span className="ml-1 text-[10px] text-[#636366]">
+                                              (you)
+                                            </span>
+                                          )}
+                                        </span>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
                               )}
-                            </button>
+                            </div>
                           );
                         })}
                       </div>
@@ -1046,12 +1170,18 @@ export function ChatWorkspace({
         </div>
       )}
 
+      {/* Active Voice Bar — docked above user footer */}
+      {activeVoiceChannel && (
+        <VoiceRoom
+          key={activeVoiceChannel.id}
+          channelId={activeVoiceChannel.id}
+          channelName={activeVoiceChannel.name}
+          onLeave={() => setActiveVoiceChannelId(null)}
+        />
+      )}
+
       {/* User Footer */}
-      <div
-        className={`safe-bottom flex h-14 shrink-0 items-center justify-between gap-2 border-t border-white/[0.06] bg-[#111113]/80 px-3 ${
-          activeVoiceChannel ? "md:mb-14" : ""
-        }`}
-      >
+      <div className="safe-bottom flex h-14 shrink-0 items-center justify-between gap-2 border-t border-white/[0.06] bg-[#111113]/80 px-3">
         <button
           type="button"
           onClick={() => setShowProfileModal(true)}
@@ -1101,21 +1231,24 @@ export function ChatWorkspace({
 
   return (
     <div className="flex h-dvh w-full overflow-hidden bg-[#000000] text-[#F5F5F7]">
-      {/* Desktop Compact Sidebar */}
-      <div className="hidden h-full md:flex">{sidebarContent}</div>
-
-      {/* Mobile Sidebar Drawer */}
+      {/* Mobile Sidebar Backdrop */}
       {mobileSidebarOpen && (
-        <div className="fixed inset-0 z-40 flex md:hidden">
-          <div
-            className="fixed inset-0 bg-black/70 backdrop-blur-sm"
-            onClick={() => setMobileSidebarOpen(false)}
-          />
-          <div className="relative z-10 flex h-full shadow-2xl">
-            {sidebarContent}
-          </div>
-        </div>
+        <div
+          className="fixed inset-0 z-30 bg-black/70 backdrop-blur-sm md:hidden"
+          onClick={() => setMobileSidebarOpen(false)}
+        />
       )}
+
+      {/* Left Sidebar — single mounted instance for desktop + mobile drawer */}
+      <div
+        className={`fixed inset-y-0 left-0 z-40 flex h-full transition-transform duration-200 md:static md:z-auto md:translate-x-0 ${
+          mobileSidebarOpen
+            ? "translate-x-0 shadow-2xl"
+            : "-translate-x-full pointer-events-none md:pointer-events-auto"
+        }`}
+      >
+        {sidebarContent}
+      </div>
 
       {/* Right Column: Spacious Centered Chat Area */}
       <main className="relative flex min-w-0 flex-1 flex-col bg-[#0D0D0F]">
@@ -1491,11 +1624,7 @@ export function ChatWorkspace({
         )}
 
         {/* Floating Rounded Pill Input Bar */}
-        <div
-          className={`safe-bottom pointer-events-none absolute bottom-0 left-0 right-0 z-20 bg-gradient-to-t from-[#0D0D0F] via-[#0D0D0F]/85 to-transparent px-3 pt-4 sm:px-6 ${
-            activeVoiceChannel ? "pb-16 sm:pb-16" : "pb-3 sm:pb-5"
-          }`}
-        >
+        <div className="safe-bottom pointer-events-none absolute bottom-0 left-0 right-0 z-20 bg-gradient-to-t from-[#0D0D0F] via-[#0D0D0F]/85 to-transparent px-3 pb-3 pt-4 sm:px-6 sm:pb-5">
           <div className="pointer-events-auto mx-auto w-full max-w-3xl">
             {/* Typing indicator */}
             {typingNames.length > 0 && (
@@ -1563,16 +1692,6 @@ export function ChatWorkspace({
           </div>
         </div>
       </main>
-
-      {/* Voice bar — stays mounted while switching text channels */}
-      {activeVoiceChannel && (
-        <VoiceRoom
-          key={activeVoiceChannel.id}
-          channelId={activeVoiceChannel.id}
-          channelName={activeVoiceChannel.name}
-          onLeave={() => setActiveVoiceChannelId(null)}
-        />
-      )}
 
       {/* Modals */}
       {showCreateChannel !== null && (
