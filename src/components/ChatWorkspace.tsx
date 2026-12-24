@@ -1277,9 +1277,13 @@ export function ChatWorkspace({
         key={member.id}
         data-member-menu={isMenuOpen ? "true" : undefined}
         className={`group relative flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 transition ${
+          isMenuOpen ? "z-50" : ""
+        } ${
           isOnline
             ? "hover:bg-white/[0.05]"
-            : "opacity-55 hover:bg-white/[0.04] hover:opacity-80"
+            : isMenuOpen
+              ? "bg-white/[0.04] opacity-100"
+              : "opacity-55 hover:bg-white/[0.04] hover:opacity-80"
         }`}
       >
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -1336,7 +1340,10 @@ export function ChatWorkspace({
             </button>
 
             {isMenuOpen && (
-              <div className="absolute right-0 top-full z-30 mt-1 w-48 overflow-hidden rounded-xl border border-white/10 bg-[#1C1C1E] p-1 shadow-2xl">
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="absolute right-0 top-full z-50 mt-1 w-48 overflow-hidden rounded-xl border border-white/10 bg-[#1C1C1F] p-1 shadow-2xl"
+              >
                 <button
                   type="button"
                   onClick={() => {
