@@ -38,10 +38,58 @@ create table if not exists public.messages (
   id uuid primary key default gen_random_uuid(),
   channel_id uuid not null references public.channels (id) on delete cascade,
   user_id uuid not null references public.profiles (id) on delete cascade,
-  content text not null check (char_length(btrim(content)) > 0 and char_length(content) <= 2000),
+  content text not null default '',
+  attachment_url text,
+  attachment_type text check (attachment_type in ('image', 'video')),
   created_at timestamptz not null default now(),
-  updated_at timestamptz
+  updated_at timestamptz,
+  constraint messages_content_or_attachment_check check (
+    char_length(content) <= 2000
+    and (char_length(btrim(content)) > 0 or attachment_url is not null)
+  )
 );
+
+-- 3b. Media attachment columns — safe to re-run on existing databases
+alter table public.messages
+  add column if not exists attachment_url text,
+  add column if not exists attachment_type text
+  check (attachment_type in ('image', 'video'));
+
+-- Ensure existing databases allow empty content when an attachment is present
+do $$
+declare
+  constraint_name text;
+begin
+  for constraint_name in
+    select con.conname
+    from pg_constraint con
+    join pg_class rel on rel.oid = con.conrelid
+    join pg_namespace nsp on nsp.oid = rel.relnamespace
+    where nsp.nspname = 'public'
+      and rel.relname = 'messages'
+      and con.contype = 'c'
+      and pg_get_constraintdef(con.oid) like '%btrim(content)%'
+      and con.conname <> 'messages_content_or_attachment_check'
+  loop
+    execute format('alter table public.messages drop constraint %I', constraint_name);
+  end loop;
+
+  if not exists (
+    select 1
+    from pg_constraint con
+    join pg_class rel on rel.oid = con.conrelid
+    join pg_namespace nsp on nsp.oid = rel.relnamespace
+    where nsp.nspname = 'public'
+      and rel.relname = 'messages'
+      and con.conname = 'messages_content_or_attachment_check'
+  ) then
+    alter table public.messages
+      add constraint messages_content_or_attachment_check check (
+        char_length(content) <= 2000
+        and (char_length(btrim(content)) > 0 or attachment_url is not null)
+      );
+  end if;
+end $$;
 
 create index if not exists channels_created_by_idx
   on public.channels (created_by);
@@ -280,3 +328,57 @@ begin
     alter publication supabase_realtime add table public.profiles;
   end if;
 end $$;
+
+-- 8. Supabase Storage bucket for chat media (50 MB max, images/GIFs/videos only)
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'chat-media',
+  'chat-media',
+  true,
+  52428800,
+  array[
+    'image/jpeg',
+    'image/png',
+    'image/gif',
+    'image/webp',
+    'video/mp4',
+    'video/webm',
+    'video/quicktime'
+  ]
+)
+on conflict (id) do update set
+  public = true,
+  file_size_limit = 52428800,
+  allowed_mime_types = array[
+    'image/jpeg',
+    'image/png',
+    'image/gif',
+    'image/webp',
+    'video/mp4',
+    'video/webm',
+    'video/quicktime'
+  ];
+
+drop policy if exists "Public can view chat media" on storage.objects;
+create policy "Public can view chat media"
+  on storage.objects for select
+  to public
+  using (bucket_id = 'chat-media');
+
+drop policy if exists "Authenticated users can upload chat media" on storage.objects;
+create policy "Authenticated users can upload chat media"
+  on storage.objects for insert
+  to authenticated
+  with check (
+    bucket_id = 'chat-media'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  );
+
+drop policy if exists "Users can delete own chat media" on storage.objects;
+create policy "Users can delete own chat media"
+  on storage.objects for delete
+  to authenticated
+  using (
+    bucket_id = 'chat-media'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  );

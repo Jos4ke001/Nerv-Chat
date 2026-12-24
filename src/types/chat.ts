@@ -4,6 +4,8 @@ export interface Profile {
   display_name: string | null;
   avatar_color: string;
   role?: "admin" | "member" | string | null;
+  bio?: string | null;
+  status?: string | null;
   created_at: string;
 }
 
@@ -22,6 +24,8 @@ export interface ChatMessage {
   channel_id: string;
   user_id: string;
   content: string;
+  attachment_url?: string | null;
+  attachment_type?: "image" | "video" | null;
   created_at: string;
   updated_at: string | null;
   profile?: Profile | null;

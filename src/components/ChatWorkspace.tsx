@@ -7,6 +7,9 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ChangeEvent,
+  type ClipboardEvent,
+  type DragEvent,
   type FormEvent,
   type KeyboardEvent,
 } from "react";
@@ -18,17 +21,21 @@ import {
   ChevronRight,
   Copy,
   Download,
+  ExternalLink,
   Hash,
+  Image as ImageIcon,
   Link2,
   Loader2,
   LogOut,
   Menu,
   MessageCircle,
   MoreHorizontal,
+  Paperclip,
   Pencil,
   Plus,
   Settings,
   Trash2,
+  Users,
   UserX,
   Volume2,
   X,
@@ -41,14 +48,21 @@ import type {
   Profile,
 } from "@/types/chat";
 import {
+  ACCEPT_MEDIA_STRING,
   formatCompactTime,
   formatDateDivider,
+  formatFileSize,
   getDisplayName,
+  getMediaExtension,
   isSameDay,
   slugifyChannelName,
+  validateMediaFile,
+  type MediaAttachmentType,
 } from "@/lib/utils";
 import { Avatar } from "./Avatar";
 import { CreateChannelModal } from "./CreateChannelModal";
+import { MemberListPanel } from "./MemberListPanel";
+import { MemberProfileCard } from "./MemberProfileCard";
 import { ProfileModal } from "./ProfileModal";
 import { VoiceRoom } from "./VoiceRoom";
 
@@ -114,9 +128,23 @@ export function ChatWorkspace({
   const [loadingChannels, setLoadingChannels] = useState(true);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [sending, setSending] = useState(false);
+  const [uploadingMedia, setUploadingMedia] = useState(false);
   const [composerText, setComposerText] = useState("");
+  const [pendingAttachment, setPendingAttachment] = useState<{
+    file: File;
+    previewUrl: string;
+    type: MediaAttachmentType;
+  } | null>(null);
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
+  const [lightboxImage, setLightboxImage] = useState<{
+    url: string;
+    alt: string;
+  } | null>(null);
   const [chatError, setChatError] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{
+    message: string;
+    tone: "info" | "error";
+  } | null>(null);
 
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editingContent, setEditingContent] = useState("");
@@ -127,6 +155,9 @@ export function ChatWorkspace({
     new Set()
   );
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [memberListOpen, setMemberListOpen] = useState(false);
+  const [selectedProfileMember, setSelectedProfileMember] =
+    useState<Profile | null>(null);
   const [showCreateChannel, setShowCreateChannel] = useState<{
     category: string;
     type?: "text" | "voice";
@@ -167,6 +198,9 @@ export function ChatWorkspace({
   const globalChannelSubscribedRef = useRef(false);
   const messagesScrollRef = useRef<HTMLDivElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const dragDepthRef = useRef(0);
+  const pendingPreviewUrlRef = useRef<string | null>(null);
   const typingChannelRef = useRef<RealtimeChannel | null>(null);
   const lastTypingBroadcastRef = useRef<number>(0);
   const typingTimeoutsRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(
@@ -186,12 +220,132 @@ export function ChatWorkspace({
     profileRef.current = profile;
   }, [profile]);
 
-  const showToast = useCallback((message: string) => {
-    setToast(message);
-    window.setTimeout(() => {
-      setToast((prev) => (prev === message ? null : prev));
-    }, 2600);
+  const showToast = useCallback(
+    (message: string, tone: "info" | "error" = "info") => {
+      setToast({ message, tone });
+      const duration = tone === "error" ? 4200 : 2600;
+      window.setTimeout(() => {
+        setToast((prev) => (prev?.message === message ? null : prev));
+      }, duration);
+    },
+    []
+  );
+
+  // Keep latest preview URL ref for cleanup on unmount
+  useEffect(() => {
+    pendingPreviewUrlRef.current = pendingAttachment?.previewUrl ?? null;
+  }, [pendingAttachment]);
+
+  useEffect(() => {
+    return () => {
+      if (pendingPreviewUrlRef.current) {
+        URL.revokeObjectURL(pendingPreviewUrlRef.current);
+      }
+    };
   }, []);
+
+  // Close image lightbox on Escape
+  useEffect(() => {
+    if (!lightboxImage) return;
+    const handleKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") setLightboxImage(null);
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [lightboxImage]);
+
+  const clearPendingAttachment = useCallback(() => {
+    setPendingAttachment((prev) => {
+      if (prev) URL.revokeObjectURL(prev.previewUrl);
+      return null;
+    });
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  }, []);
+
+  const stageMediaFile = useCallback(
+    (file: File) => {
+      const validation = validateMediaFile(file);
+      if (!validation.ok) {
+        showToast(validation.error, "error");
+        return;
+      }
+
+      const previewUrl = URL.createObjectURL(file);
+      setPendingAttachment((prev) => {
+        if (prev) URL.revokeObjectURL(prev.previewUrl);
+        return {
+          file,
+          previewUrl,
+          type: validation.type,
+        };
+      });
+      setChatError(null);
+      setTimeout(() => composerRef.current?.focus(), 40);
+    },
+    [showToast]
+  );
+
+  const handleFileInputChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) stageMediaFile(file);
+    e.target.value = "";
+  };
+
+  const handleComposerPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+
+    for (let i = 0; i < items.length; i += 1) {
+      const item = items[i];
+      if (item.kind === "file") {
+        const file = item.getAsFile();
+        if (file) {
+          e.preventDefault();
+          stageMediaFile(file);
+          return;
+        }
+      }
+    }
+  };
+
+  const handleDragEnter = (e: DragEvent<HTMLElement>) => {
+    if (!activeChannelId) return;
+    if (!Array.from(e.dataTransfer.types).includes("Files")) return;
+    e.preventDefault();
+    dragDepthRef.current += 1;
+    setIsDraggingOver(true);
+  };
+
+  const handleDragOver = (e: DragEvent<HTMLElement>) => {
+    if (!activeChannelId) return;
+    if (!Array.from(e.dataTransfer.types).includes("Files")) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+  };
+
+  const handleDragLeave = (e: DragEvent<HTMLElement>) => {
+    if (!activeChannelId) return;
+    if (!Array.from(e.dataTransfer.types).includes("Files")) return;
+    e.preventDefault();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) {
+      setIsDraggingOver(false);
+    }
+  };
+
+  const handleDrop = (e: DragEvent<HTMLElement>) => {
+    if (!activeChannelId) return;
+    e.preventDefault();
+    dragDepthRef.current = 0;
+    setIsDraggingOver(false);
+
+    const file = e.dataTransfer.files?.[0];
+    if (file) {
+      stageMediaFile(file);
+    }
+  };
 
   // PWA install prompt listener
   useEffect(() => {
@@ -650,29 +804,72 @@ export function ChatWorkspace({
     });
   }, [profile]);
 
-  // Send message
+  // Send message (text and/or media attachment)
   const handleSendMessage = async (e?: FormEvent) => {
     e?.preventDefault();
-    if (!activeChannelId || sending) return;
+    if (!activeChannelId || sending || uploadingMedia) return;
 
     const trimmed = composerText.trim();
-    if (!trimmed) return;
+    const attachment = pendingAttachment;
+    if (!trimmed && !attachment) return;
 
     setSending(true);
     setChatError(null);
-    setComposerText("");
 
+    let attachmentUrl: string | null = null;
+    let attachmentType: MediaAttachmentType | null = null;
+    let uploadedPath: string | null = null;
+
+    if (attachment) {
+      setUploadingMedia(true);
+      const ext = getMediaExtension(attachment.file);
+      const uniqueId =
+        typeof crypto !== "undefined" && "randomUUID" in crypto
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      uploadedPath = `${profile.id}/${activeChannelId}/${uniqueId}.${ext}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from("chat-media")
+        .upload(uploadedPath, attachment.file, {
+          contentType: attachment.file.type,
+          cacheControl: "3600",
+          upsert: false,
+        });
+
+      setUploadingMedia(false);
+
+      if (uploadError) {
+        setSending(false);
+        showToast(`Upload failed: ${uploadError.message}`, "error");
+        return;
+      }
+
+      const { data: publicData } = supabase.storage
+        .from("chat-media")
+        .getPublicUrl(uploadedPath);
+      attachmentUrl = publicData.publicUrl;
+      attachmentType = attachment.type;
+    }
+
+    setComposerText("");
     if (composerRef.current) {
       composerRef.current.style.height = "auto";
     }
 
+    const insertPayload: Record<string, unknown> = {
+      channel_id: activeChannelId,
+      user_id: profile.id,
+      content: trimmed,
+    };
+    if (attachmentUrl && attachmentType) {
+      insertPayload.attachment_url = attachmentUrl;
+      insertPayload.attachment_type = attachmentType;
+    }
+
     const { data, error } = await supabase
       .from("messages")
-      .insert({
-        channel_id: activeChannelId,
-        user_id: profile.id,
-        content: trimmed,
-      })
+      .insert(insertPayload)
       .select()
       .single();
 
@@ -680,8 +877,16 @@ export function ChatWorkspace({
 
     if (error) {
       setComposerText(trimmed);
+      if (uploadedPath) {
+        await supabase.storage.from("chat-media").remove([uploadedPath]);
+      }
       setChatError(`Could not send message: ${error.message}`);
+      showToast(`Could not send message: ${error.message}`, "error");
       return;
+    }
+
+    if (attachment) {
+      clearPendingAttachment();
     }
 
     if (data) {
@@ -1050,6 +1255,34 @@ export function ChatWorkspace({
 
     return { onlineMembers: online, offlineMembers: offline };
   }, [profiles, profile, onlineUserIds]);
+
+  // Map user IDs currently in voice rooms to the voice channel name
+  const voiceChannelNameByUserId = useMemo(() => {
+    const map = new Map<string, string>();
+    const channelNames = new Map<string, string>();
+    for (const ch of channels) {
+      if (ch.type === "voice") channelNames.set(ch.id, ch.name);
+    }
+    for (const [channelId, members] of Object.entries(
+      voicePresenceByChannel
+    )) {
+      const channelName = channelNames.get(channelId);
+      if (!channelName) continue;
+      for (const member of members) {
+        map.set(member.user_id, channelName);
+      }
+    }
+    return map;
+  }, [channels, voicePresenceByChannel]);
+
+  const activeProfileCardMember = useMemo(() => {
+    if (!selectedProfileMember) return null;
+    if (selectedProfileMember.id === profile.id) return profile;
+    return (
+      profiles.find((p) => p.id === selectedProfileMember.id) ??
+      selectedProfileMember
+    );
+  }, [selectedProfileMember, profiles, profile]);
 
   const typingNames = Object.values(typingUsers);
 
@@ -1666,7 +1899,31 @@ export function ChatWorkspace({
       </div>
 
       {/* Right Column: Spacious Centered Chat Area */}
-      <main className="relative flex min-w-0 flex-1 flex-col bg-[#0D0D0F]">
+      <main
+        onDragEnter={handleDragEnter}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+        className="relative flex min-w-0 flex-1 flex-col bg-[#0D0D0F]"
+      >
+        {/* Drag-and-drop overlay */}
+        {isDraggingOver && (
+          <div className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center bg-[#0D0D0F]/80 p-6 backdrop-blur-sm">
+            <div className="flex w-full max-w-md flex-col items-center gap-3 rounded-3xl border-2 border-dashed border-[#0A84FF] bg-[#0A84FF]/10 px-8 py-12 text-center shadow-2xl">
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#0A84FF]/20 text-[#64B5FF]">
+                <ImageIcon className="h-7 w-7" />
+              </div>
+              <div>
+                <p className="text-base font-semibold text-[#F5F5F7]">
+                  Drop media to send
+                </p>
+                <p className="mt-1 text-xs text-[#AEAEB2]">
+                  JPEG, PNG, GIF, WebP, MP4, WebM, or MOV • Max 50 MB
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
         {/* Frosted-Glass Top Header */}
         <header className="safe-top sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-white/[0.08] bg-[#0D0D0F]/75 px-4 backdrop-blur-md">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -1721,6 +1978,22 @@ export function ChatWorkspace({
               <span className="h-1.5 w-1.5 rounded-full bg-[#30D158]" />
               {onlineMembers.length} online
             </span>
+            <button
+              type="button"
+              onClick={() => setMemberListOpen((prev) => !prev)}
+              title={memberListOpen ? "Hide members" : "Show members"}
+              aria-label={
+                memberListOpen ? "Hide member list" : "Show member list"
+              }
+              aria-expanded={memberListOpen}
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition ${
+                memberListOpen
+                  ? "border-[#0A84FF]/40 bg-[#0A84FF]/20 text-[#64B5FF]"
+                  : "border-white/[0.08] bg-white/[0.04] text-[#AEAEB2] hover:bg-white/[0.1] hover:text-[#F5F5F7]"
+              }`}
+            >
+              <Users className="h-4 w-4" />
+            </button>
           </div>
         </header>
 
@@ -1898,28 +2171,96 @@ export function ChatWorkspace({
                               </div>
                             ) : (
                               <div className="relative">
-                                <div
-                                  className={`px-4 py-2 text-[15px] leading-[1.35rem] shadow-sm ${
-                                    isOwn
-                                      ? "rounded-2xl rounded-br-sm bg-gradient-to-b from-[#0A84FF] to-[#0066CC] text-white"
-                                      : "rounded-2xl rounded-bl-sm bg-[#262629] text-[#F5F5F7]"
-                                  }`}
-                                >
-                                  <p className="whitespace-pre-wrap break-words">
-                                    {msg.content}
-                                  </p>
-                                  {msg.updated_at && (
-                                    <span
-                                      className={`mt-0.5 block text-[10px] ${
+                                {(() => {
+                                  const hasMedia = Boolean(msg.attachment_url);
+                                  const hasText = msg.content.trim().length > 0;
+                                  const mediaOnly = hasMedia && !hasText;
+
+                                  return (
+                                    <div
+                                      className={`overflow-hidden shadow-sm ${
+                                        mediaOnly
+                                          ? "p-1"
+                                          : hasMedia
+                                            ? "p-1.5"
+                                            : "px-4 py-2"
+                                      } text-[15px] leading-[1.35rem] ${
                                         isOwn
-                                          ? "text-white/70"
-                                          : "text-[#8E8E93]"
+                                          ? "rounded-2xl rounded-br-sm bg-gradient-to-b from-[#0A84FF] to-[#0066CC] text-white"
+                                          : "rounded-2xl rounded-bl-sm bg-[#262629] text-[#F5F5F7]"
                                       }`}
                                     >
-                                      edited
-                                    </span>
-                                  )}
-                                </div>
+                                      {msg.attachment_url &&
+                                        msg.attachment_type === "image" && (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setLightboxImage({
+                                                url: msg.attachment_url!,
+                                                alt: hasText
+                                                  ? msg.content
+                                                  : `Image from ${authorName}`,
+                                              })
+                                            }
+                                            className="group/img relative block overflow-hidden rounded-xl focus:outline-none focus:ring-2 focus:ring-white/40"
+                                            title="Click to view full size"
+                                          >
+                                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                                            <img
+                                              src={msg.attachment_url}
+                                              alt={
+                                                hasText
+                                                  ? msg.content
+                                                  : `Image from ${authorName}`
+                                              }
+                                              loading="lazy"
+                                              onLoad={() => {
+                                                if (isNearBottomRef.current) {
+                                                  scrollToBottom(false);
+                                                }
+                                              }}
+                                              className="block max-h-[360px] w-auto max-w-full rounded-xl object-cover transition duration-150 group-hover/img:brightness-95 sm:max-w-[340px]"
+                                            />
+                                          </button>
+                                        )}
+
+                                      {msg.attachment_url &&
+                                        msg.attachment_type === "video" && (
+                                          <video
+                                            controls
+                                            playsInline
+                                            preload="metadata"
+                                            src={msg.attachment_url}
+                                            className="block max-h-[360px] w-full max-w-full rounded-xl bg-black sm:max-w-[360px]"
+                                          />
+                                        )}
+
+                                      {hasText && (
+                                        <p
+                                          className={`whitespace-pre-wrap break-words ${
+                                            hasMedia ? "px-2.5 pb-1 pt-2" : ""
+                                          }`}
+                                        >
+                                          {msg.content}
+                                        </p>
+                                      )}
+
+                                      {msg.updated_at && (
+                                        <span
+                                          className={`mt-0.5 block text-[10px] ${
+                                            hasMedia ? "px-2.5 pb-0.5" : ""
+                                          } ${
+                                            isOwn
+                                              ? "text-white/70"
+                                              : "text-[#8E8E93]"
+                                          }`}
+                                        >
+                                          edited
+                                        </span>
+                                      )}
+                                    </div>
+                                  );
+                                })()}
 
                                 {/* Hover Actions */}
                                 <div
@@ -1929,11 +2270,17 @@ export function ChatWorkspace({
                                 >
                                   <button
                                     type="button"
-                                    title="Copy text"
+                                    title={
+                                      msg.content.trim()
+                                        ? "Copy text"
+                                        : "Copy media link"
+                                    }
                                     onClick={async () => {
                                       try {
                                         await navigator.clipboard.writeText(
-                                          msg.content
+                                          msg.content.trim() ||
+                                            msg.attachment_url ||
+                                            ""
                                         );
                                         setCopiedMessageId(msg.id);
                                         setTimeout(
@@ -2062,10 +2409,83 @@ export function ChatWorkspace({
               </div>
             )}
 
+            {/* Pending Media Attachment Preview */}
+            {pendingAttachment && (
+              <div className="mb-2 flex items-center gap-3 rounded-2xl border border-white/[0.1] bg-[#1C1C1E]/95 p-2 pr-3 shadow-xl backdrop-blur-md">
+                <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-black">
+                  {pendingAttachment.type === "image" ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={pendingAttachment.previewUrl}
+                      alt={pendingAttachment.file.name}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <video
+                      src={pendingAttachment.previewUrl}
+                      muted
+                      playsInline
+                      className="h-full w-full object-cover"
+                    />
+                  )}
+                  {uploadingMedia && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-black/60">
+                      <Loader2 className="h-5 w-5 animate-spin text-[#0A84FF]" />
+                    </div>
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs font-medium text-[#F5F5F7]">
+                    {pendingAttachment.file.name}
+                  </p>
+                  <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[#8E8E93]">
+                    <span className="rounded bg-white/[0.08] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#AEAEB2]">
+                      {pendingAttachment.file.type === "image/gif"
+                        ? "GIF"
+                        : pendingAttachment.type}
+                    </span>
+                    <span>{formatFileSize(pendingAttachment.file.size)}</span>
+                    {uploadingMedia && (
+                      <span className="text-[#64B5FF]">Uploading...</span>
+                    )}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={uploadingMedia}
+                  onClick={clearPendingAttachment}
+                  aria-label="Remove attachment"
+                  title="Remove attachment"
+                  className="rounded-full p-1.5 text-[#8E8E93] transition hover:bg-white/[0.08] hover:text-[#F5F5F7] disabled:opacity-40"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+
             <form
               onSubmit={handleSendMessage}
-              className="flex items-end gap-2 rounded-full border border-white/[0.1] bg-[#1C1C1E]/90 py-1.5 pl-5 pr-1.5 shadow-2xl backdrop-blur-md transition focus-within:border-[#0A84FF]/60"
+              className="flex items-end gap-2 rounded-full border border-white/[0.1] bg-[#1C1C1E]/90 py-1.5 pl-2 pr-1.5 shadow-2xl backdrop-blur-md transition focus-within:border-[#0A84FF]/60"
             >
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept={ACCEPT_MEDIA_STRING}
+                onChange={handleFileInputChange}
+                className="hidden"
+                aria-hidden="true"
+                tabIndex={-1}
+              />
+              <button
+                type="button"
+                disabled={!activeChannel || sending || uploadingMedia}
+                onClick={() => fileInputRef.current?.click()}
+                title="Attach image, GIF, or video (max 50 MB)"
+                aria-label="Attach image, GIF, or video"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#AEAEB2] transition hover:bg-white/[0.08] hover:text-[#F5F5F7] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Paperclip className="h-4 w-4" />
+              </button>
               <textarea
                 ref={composerRef}
                 rows={1}
@@ -2078,10 +2498,13 @@ export function ChatWorkspace({
                   e.target.style.height = `${Math.min(e.target.scrollHeight, 140)}px`;
                   if (e.target.value.trim()) broadcastTyping();
                 }}
+                onPaste={handleComposerPaste}
                 onKeyDown={handleComposerKeyDown}
                 placeholder={
                   activeChannel
-                    ? `Message #${activeChannel.name}`
+                    ? pendingAttachment
+                      ? "Add a caption (optional)..."
+                      : `Message #${activeChannel.name}`
                     : "Select a room"
                 }
                 className="nerv-scroll-thin max-h-36 flex-1 resize-none bg-transparent py-1.5 text-[15px] leading-6 text-[#F5F5F7] placeholder-[#636366] outline-none disabled:opacity-50"
@@ -2093,11 +2516,16 @@ export function ChatWorkspace({
               )}
               <button
                 type="submit"
-                disabled={!composerText.trim() || sending || !activeChannel}
+                disabled={
+                  (!composerText.trim() && !pendingAttachment) ||
+                  sending ||
+                  uploadingMedia ||
+                  !activeChannel
+                }
                 aria-label="Send message"
                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-[#0A84FF] to-[#0066CC] text-white shadow-md shadow-[#0A84FF]/25 transition hover:brightness-110 disabled:cursor-not-allowed disabled:bg-[#2C2C2E] disabled:from-[#2C2C2E] disabled:to-[#2C2C2E] disabled:text-[#636366] disabled:shadow-none"
               >
-                {sending ? (
+                {sending || uploadingMedia ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
                   <ArrowUp className="h-4 w-4" strokeWidth={2.5} />
@@ -2107,6 +2535,38 @@ export function ChatWorkspace({
           </div>
         </div>
       </main>
+
+      {/* Collapsible Right-Hand Member List Panel */}
+      <MemberListPanel
+        isOpen={memberListOpen}
+        onClose={() => setMemberListOpen(false)}
+        onlineMembers={onlineMembers}
+        offlineMembers={offlineMembers}
+        currentUserId={profile.id}
+        voiceChannelNameByUserId={voiceChannelNameByUserId}
+        selectedMemberId={activeProfileCardMember?.id ?? null}
+        onSelectMember={(member) => setSelectedProfileMember(member)}
+      />
+
+      {/* Member Mini Profile Card */}
+      {activeProfileCardMember && (
+        <MemberProfileCard
+          member={activeProfileCardMember}
+          isOnline={onlineUserIds.has(activeProfileCardMember.id)}
+          isSelf={activeProfileCardMember.id === profile.id}
+          isViewerAdmin={isAdmin}
+          voiceChannelName={
+            voiceChannelNameByUserId.get(activeProfileCardMember.id) ?? null
+          }
+          onClose={() => setSelectedProfileMember(null)}
+          onEditOwnProfile={() => setShowProfileModal(true)}
+          onAdminRename={(member) => {
+            setMemberToRename(member);
+            setMemberNicknameValue(getDisplayName(member));
+          }}
+          onAdminKick={(member) => setMemberToKick(member)}
+        />
+      )}
 
       {/* Modals */}
       {showCreateChannel !== null && (
@@ -2328,10 +2788,54 @@ export function ChatWorkspace({
         </div>
       )}
 
+      {/* Full-size Image / GIF Lightbox Modal */}
+      {lightboxImage && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 backdrop-blur-md"
+          onClick={() => setLightboxImage(null)}
+        >
+          <div className="fixed right-4 top-4 z-50 flex items-center gap-2">
+            <a
+              href={lightboxImage.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              title="Open original"
+              aria-label="Open original image"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-[#161618]/90 text-[#F5F5F7] transition hover:bg-white/20"
+            >
+              <ExternalLink className="h-4 w-4" />
+            </a>
+            <button
+              type="button"
+              onClick={() => setLightboxImage(null)}
+              title="Close"
+              aria-label="Close image preview"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-[#161618]/90 text-[#F5F5F7] transition hover:bg-white/20"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={lightboxImage.url}
+            alt={lightboxImage.alt}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90dvh] max-w-[92vw] rounded-2xl object-contain shadow-2xl"
+          />
+        </div>
+      )}
+
       {/* Toast Notification */}
       {toast && (
-        <div className="fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full border border-white/10 bg-[#161618]/95 px-4 py-2 text-xs font-medium text-[#F5F5F7] shadow-xl backdrop-blur-md">
-          {toast}
+        <div
+          className={`fixed bottom-24 left-1/2 z-50 max-w-[90vw] -translate-x-1/2 rounded-full border px-4 py-2 text-center text-xs font-medium shadow-xl backdrop-blur-md ${
+            toast.tone === "error"
+              ? "border-[#FF453A]/40 bg-[#2A1110]/95 text-[#FF8A82]"
+              : "border-white/10 bg-[#161618]/95 text-[#F5F5F7]"
+          }`}
+        >
+          {toast.message}
         </div>
       )}
     </div>

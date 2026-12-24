@@ -92,3 +92,70 @@ export function getDisplayName(
   if (!profile) return "Friend";
   return profile.display_name?.trim() || profile.username?.trim() || "Friend";
 }
+
+export const MAX_MEDIA_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB
+
+export const ALLOWED_MEDIA_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/gif",
+  "image/webp",
+  "video/mp4",
+  "video/webm",
+  "video/quicktime",
+] as const;
+
+export const ACCEPT_MEDIA_STRING = ALLOWED_MEDIA_TYPES.join(",");
+
+export type MediaAttachmentType = "image" | "video";
+
+const MIME_EXTENSION_MAP: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/gif": "gif",
+  "image/webp": "webp",
+  "video/mp4": "mp4",
+  "video/webm": "webm",
+  "video/quicktime": "mov",
+};
+
+export function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export function getMediaExtension(file: File): string {
+  const fromMime = MIME_EXTENSION_MAP[file.type];
+  if (fromMime) return fromMime;
+  const parts = file.name.split(".");
+  const ext = parts.length > 1 ? parts.pop()?.toLowerCase() : "";
+  return ext && /^[a-z0-9]{2,5}$/.test(ext) ? ext : "bin";
+}
+
+export function validateMediaFile(
+  file: File
+): { ok: true; type: MediaAttachmentType } | { ok: false; error: string } {
+  const isAllowed = (ALLOWED_MEDIA_TYPES as readonly string[]).includes(
+    file.type
+  );
+  if (!isAllowed) {
+    return {
+      ok: false,
+      error:
+        "Unsupported file type. Only JPEG, PNG, GIF, WebP, MP4, WebM, and MOV files are allowed.",
+    };
+  }
+
+  if (file.size > MAX_MEDIA_SIZE_BYTES) {
+    return {
+      ok: false,
+      error: `File is ${formatFileSize(file.size)}. Maximum allowed size is 50 MB.`,
+    };
+  }
+
+  return {
+    ok: true,
+    type: file.type.startsWith("video/") ? "video" : "image",
+  };
+}
