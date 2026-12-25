@@ -13,16 +13,21 @@ import {
 } from "react";
 import {
   AlertCircle,
+  Check,
   Clock,
   ExternalLink,
   Flame,
+  Hash,
   Heart,
   ImagePlus,
+  Link2,
   Loader2,
   Menu,
   MessageCircle,
   Newspaper,
+  Repeat2,
   Send,
+  Share2,
   Shield,
   Trash2,
   X,
@@ -38,15 +43,26 @@ import {
   getMediaExtension,
   validateFeedImage,
 } from "@/lib/utils";
-import type { FeedComment, FeedLike, FeedPost, Profile } from "@/types/chat";
+import type {
+  Channel,
+  FeedComment,
+  FeedLike,
+  FeedPost,
+  Profile,
+} from "@/types/chat";
 import { Avatar } from "./Avatar";
 
 interface FeedViewProps {
   profile: Profile;
   profileMap: Map<string, Profile>;
   isAdmin: boolean;
+  channels: Channel[];
   showToast: (message: string, tone?: "info" | "error") => void;
   onOpenMobileMenu: () => void;
+  onSharePostToChannel: (
+    channelId: string,
+    post: FeedPost
+  ) => Promise<string | null>;
 }
 
 type FeedSortMode = "hot" | "latest";
@@ -60,8 +76,10 @@ export function FeedView({
   profile,
   profileMap,
   isAdmin,
+  channels,
   showToast,
   onOpenMobileMenu,
+  onSharePostToChannel,
 }: FeedViewProps) {
   const supabase = useMemo(() => createClient(), []);
 
@@ -95,6 +113,15 @@ export function FeedView({
   >(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingPostId, setDeletingPostId] = useState<string | null>(null);
+  const [pendingRepostIds, setPendingRepostIds] = useState<Set<string>>(
+    new Set()
+  );
+  const [sharePost, setSharePost] = useState<FeedPost | null>(null);
+  const [sharingChannelId, setSharingChannelId] = useState<string | null>(null);
+  const [shareLinkCopied, setShareLinkCopied] = useState(false);
+  const [highlightedPostId, setHighlightedPostId] = useState<string | null>(
+    null
+  );
   const [lightboxImage, setLightboxImage] = useState<{
     url: string;
     alt: string;
@@ -104,6 +131,14 @@ export function FeedView({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const pendingPreviewUrlRef = useRef<string | null>(null);
   const pendingLikesRef = useRef<Set<string>>(new Set());
+  const pendingRepostsRef = useRef<Set<string>>(new Set());
+  const linkedPostHandledRef = useRef(false);
+  const postsRef = useRef<FeedPost[]>([]);
+
+  // Keep latest posts available to realtime handlers
+  useEffect(() => {
+    postsRef.current = posts;
+  }, [posts]);
 
   // Keep latest preview URL ref for cleanup on unmount
   useEffect(() => {
@@ -134,6 +169,26 @@ export function FeedView({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [lightboxImage]);
 
+  // Close the share sheet on Escape (unless a share is currently in flight)
+  useEffect(() => {
+    if (!sharePost) return;
+    const handleKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape" && !sharingChannelId) {
+        setSharePost(null);
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [sharePost, sharingChannelId]);
+
+  // If the post being shared disappears from the feed, dismiss the share sheet
+  useEffect(() => {
+    if (!sharePost) return;
+    if (!posts.some((post) => post.id === sharePost.id)) {
+      setSharePost(null);
+    }
+  }, [posts, sharePost]);
+
   const loadFeed = useCallback(async () => {
     setLoading(true);
     setFeedError(null);
@@ -152,7 +207,35 @@ export function FeedView({
       return;
     }
 
-    const list = (postRows ?? []) as FeedPost[];
+    const rows = (postRows ?? []) as FeedPost[];
+    const knownIds = new Set(rows.map((post) => post.id));
+    const missingIds = new Set<string>();
+    for (const post of rows) {
+      if (post.repost_of_id && !knownIds.has(post.repost_of_id)) {
+        missingIds.add(post.repost_of_id);
+      }
+    }
+
+    // A copied post link may point at a post older than the latest 200 rows
+    const linkedPostId = new URLSearchParams(window.location.search).get(
+      "post"
+    );
+    if (linkedPostId && !knownIds.has(linkedPostId)) {
+      missingIds.add(linkedPostId);
+    }
+
+    let extraRoots: FeedPost[] = [];
+    if (missingIds.size > 0) {
+      const { data: rootRows } = await supabase
+        .from("feed_posts")
+        .select("*")
+        .in("id", Array.from(missingIds));
+      extraRoots = ((rootRows ?? []) as FeedPost[]).filter(
+        (root) => !knownIds.has(root.id)
+      );
+    }
+
+    const list = [...rows, ...extraRoots];
     const postIds = list.map((post) => post.id);
     let likes: FeedLike[] = [];
     let comments: FeedComment[] = [];
@@ -211,9 +294,32 @@ export function FeedView({
         { event: "INSERT", schema: "public", table: "feed_posts" },
         (payload: { new: Record<string, unknown> }) => {
           const incoming = payload.new as unknown as FeedPost;
+          const rootId = incoming.repost_of_id ?? null;
+          const needsRoot =
+            Boolean(rootId) &&
+            !postsRef.current.some((p) => p.id === rootId);
+
           setPosts((prev) =>
             prev.some((p) => p.id === incoming.id) ? prev : [incoming, ...prev]
           );
+
+          // A repost can reference an original post outside the loaded window
+          if (needsRoot && rootId) {
+            void (async () => {
+              const { data } = await supabase
+                .from("feed_posts")
+                .select("*")
+                .eq("id", rootId)
+                .maybeSingle();
+              if (!data) return;
+              const root = data as FeedPost;
+              setPosts((prev) =>
+                prev.some((p) => p.id === root.id)
+                  ? prev
+                  : [...prev, root]
+              );
+            })();
+          }
         }
       )
       .on(
@@ -232,7 +338,11 @@ export function FeedView({
         (payload: { old: Record<string, unknown> }) => {
           const deletedId = String(payload.old.id ?? "");
           if (!deletedId) return;
-          setPosts((prev) => prev.filter((p) => p.id !== deletedId));
+          setPosts((prev) =>
+            prev.filter(
+              (p) => p.id !== deletedId && p.repost_of_id !== deletedId
+            )
+          );
           setLikesByPost((prev) => {
             if (!(deletedId in prev)) return prev;
             const next = { ...prev };
@@ -509,7 +619,9 @@ export function FeedView({
       return;
     }
 
-    setPosts((prev) => prev.filter((p) => p.id !== post.id));
+    setPosts((prev) =>
+      prev.filter((p) => p.id !== post.id && p.repost_of_id !== post.id)
+    );
     setLikesByPost((prev) => {
       if (!(post.id in prev)) return prev;
       const next = { ...prev };
@@ -632,6 +744,128 @@ export function FeedView({
     }
   };
 
+  const handleToggleRepost = async (post: FeedPost) => {
+    const rootId = post.repost_of_id ?? post.id;
+    if (pendingRepostsRef.current.has(rootId)) return;
+
+    pendingRepostsRef.current.add(rootId);
+    setPendingRepostIds((prev) => {
+      const next = new Set(prev);
+      next.add(rootId);
+      return next;
+    });
+
+    try {
+      const existing = posts.find(
+        (entry) =>
+          entry.repost_of_id === rootId && entry.user_id === profile.id
+      );
+
+      if (existing) {
+        const { error } = await supabase
+          .from("feed_posts")
+          .delete()
+          .eq("id", existing.id);
+
+        if (error) {
+          showToast(`Could not remove repost: ${error.message}`, "error");
+          return;
+        }
+
+        setPosts((prev) => prev.filter((entry) => entry.id !== existing.id));
+        showToast("Repost removed");
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from("feed_posts")
+        .insert({
+          user_id: profile.id,
+          content: "",
+          image_url: null,
+          repost_of_id: rootId,
+        })
+        .select()
+        .single();
+
+      if (error) {
+        if (error.code === "23505") {
+          const { data: fresh } = await supabase
+            .from("feed_posts")
+            .select("*")
+            .eq("user_id", profile.id)
+            .eq("repost_of_id", rootId)
+            .maybeSingle();
+
+          if (fresh) {
+            const existingRepost = fresh as FeedPost;
+            setPosts((prev) =>
+              prev.some((entry) => entry.id === existingRepost.id)
+                ? prev
+                : [existingRepost, ...prev]
+            );
+            showToast("Already reposted");
+            return;
+          }
+        }
+        showToast(`Could not repost: ${error.message}`, "error");
+        return;
+      }
+
+      if (data) {
+        const created = data as FeedPost;
+        setPosts((prev) =>
+          prev.some((entry) => entry.id === created.id)
+            ? prev
+            : [created, ...prev]
+        );
+      }
+      setNowMs(Date.now());
+      showToast("Reposted to the feed");
+    } finally {
+      pendingRepostsRef.current.delete(rootId);
+      setPendingRepostIds((prev) => {
+        if (!prev.has(rootId)) return prev;
+        const next = new Set(prev);
+        next.delete(rootId);
+        return next;
+      });
+    }
+  };
+
+  const handleCopyPostLink = async (post: FeedPost) => {
+    const rootId = post.repost_of_id ?? post.id;
+    const link = `${window.location.origin}${window.location.pathname}?post=${encodeURIComponent(
+      rootId
+    )}#feed`;
+
+    try {
+      await navigator.clipboard.writeText(link);
+      setShareLinkCopied(true);
+      showToast("Post link copied");
+      window.setTimeout(() => setShareLinkCopied(false), 1800);
+    } catch {
+      showToast("Could not copy the post link.", "error");
+    }
+  };
+
+  const handleShareToChannel = async (channel: Channel) => {
+    const target = sharePost;
+    if (!target || sharingChannelId) return;
+
+    setSharingChannelId(channel.id);
+    const error = await onSharePostToChannel(channel.id, target);
+    setSharingChannelId(null);
+
+    if (error) {
+      showToast(`Could not share post: ${error}`, "error");
+      return;
+    }
+
+    setSharePost(null);
+    showToast(`Shared to #${channel.name}`);
+  };
+
   const toggleComments = (postId: string) => {
     setExpandedComments((prev) => {
       const next = new Set(prev);
@@ -641,22 +875,26 @@ export function FeedView({
     });
   };
 
-  const handleAddComment = async (e: FormEvent | undefined, postId: string) => {
+  const handleAddComment = async (
+    e: FormEvent | undefined,
+    rootPostId: string,
+    entryId: string
+  ) => {
     e?.preventDefault();
     if (submittingCommentFor) return;
 
-    const draft = (commentDrafts[postId] ?? "").trim();
+    const draft = (commentDrafts[entryId] ?? "").trim();
     if (!draft) return;
     if (draft.length > 1000) {
       showToast("Comments are limited to 1000 characters.", "error");
       return;
     }
 
-    setSubmittingCommentFor(postId);
+    setSubmittingCommentFor(entryId);
     const { data, error } = await supabase
       .from("feed_comments")
       .insert({
-        post_id: postId,
+        post_id: rootPostId,
         user_id: profile.id,
         content: draft,
       })
@@ -669,25 +907,83 @@ export function FeedView({
       return;
     }
 
-    setCommentDrafts((prev) => ({ ...prev, [postId]: "" }));
+    setCommentDrafts((prev) => ({ ...prev, [entryId]: "" }));
     if (data) {
       const created = data as FeedComment;
       setCommentsByPost((prev) => {
-        const list = prev[postId] ?? [];
+        const list = prev[rootPostId] ?? [];
         if (list.some((comment) => comment.id === created.id)) return prev;
-        return { ...prev, [postId]: [...list, created] };
+        return { ...prev, [rootPostId]: [...list, created] };
       });
     }
     setNowMs(Date.now());
   };
 
+  const rootPostsById = useMemo(() => {
+    const map = new Map<string, FeedPost>();
+    for (const post of posts) {
+      if (!post.repost_of_id) map.set(post.id, post);
+    }
+    return map;
+  }, [posts]);
+
+  const repostCountsByPost = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const post of posts) {
+      if (!post.repost_of_id) continue;
+      counts[post.repost_of_id] = (counts[post.repost_of_id] ?? 0) + 1;
+    }
+    return counts;
+  }, [posts]);
+
+  const myRepostByPost = useMemo(() => {
+    const map: Record<string, FeedPost> = {};
+    for (const post of posts) {
+      if (post.repost_of_id && post.user_id === profile.id) {
+        map[post.repost_of_id] = post;
+      }
+    }
+    return map;
+  }, [posts, profile.id]);
+
+  const shareChannelsByCategory = useMemo(() => {
+    const groups = new Map<string, Channel[]>();
+    for (const channel of channels) {
+      if (channel.type === "voice") continue;
+      const category = channel.category || "ROOMS";
+      const list = groups.get(category);
+      if (list) list.push(channel);
+      else groups.set(category, [channel]);
+    }
+    return Array.from(groups.entries());
+  }, [channels]);
+
   // Gravity-ranked "For You" vs newest-first "Latest"
   const sortedPosts = useMemo(() => {
-    const ranked = posts.map((post) => ({
-      post,
-      likeCount: likesByPost[post.id]?.length ?? 0,
-      commentCount: commentsByPost[post.id]?.length ?? 0,
-    }));
+    const ranked: Array<{
+      post: FeedPost;
+      displayPost: FeedPost;
+      rootId: string;
+      likeCount: number;
+      commentCount: number;
+      repostCount: number;
+    }> = [];
+
+    for (const post of posts) {
+      const displayPost = post.repost_of_id
+        ? rootPostsById.get(post.repost_of_id)
+        : post;
+      if (!displayPost) continue;
+
+      ranked.push({
+        post,
+        displayPost,
+        rootId: displayPost.id,
+        likeCount: likesByPost[displayPost.id]?.length ?? 0,
+        commentCount: commentsByPost[displayPost.id]?.length ?? 0,
+        repostCount: repostCountsByPost[displayPost.id] ?? 0,
+      });
+    }
 
     if (sortMode === "latest") {
       ranked.sort(
@@ -704,12 +1000,14 @@ export function FeedView({
           b.post,
           b.likeCount,
           b.commentCount,
+          b.repostCount,
           nowMs
         ) -
         calculateFeedHotScore(
           a.post,
           a.likeCount,
           a.commentCount,
+          a.repostCount,
           nowMs
         );
       if (Math.abs(scoreDiff) > 1e-9) return scoreDiff;
@@ -719,9 +1017,52 @@ export function FeedView({
       );
     });
     return ranked;
-  }, [posts, likesByPost, commentsByPost, sortMode, nowMs]);
+  }, [
+    posts,
+    rootPostsById,
+    likesByPost,
+    commentsByPost,
+    repostCountsByPost,
+    sortMode,
+    nowMs,
+  ]);
+
+  // Jump to the linked post when the feed is opened from a copied post link
+  useEffect(() => {
+    if (linkedPostHandledRef.current || loading || sortedPosts.length === 0) {
+      return;
+    }
+
+    const linkedId = new URLSearchParams(window.location.search).get("post");
+    if (!linkedId) {
+      linkedPostHandledRef.current = true;
+      return;
+    }
+
+    if (!sortedPosts.some((entry) => entry.rootId === linkedId)) return;
+
+    linkedPostHandledRef.current = true;
+    const frame = window.requestAnimationFrame(() => {
+      const target =
+        Array.from(
+          document.querySelectorAll<HTMLElement>("[data-feed-post-id]")
+        ).find((element) => element.dataset.feedPostId === linkedId) ?? null;
+      if (!target) return;
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+      setHighlightedPostId(linkedId);
+      window.setTimeout(() => {
+        setHighlightedPostId((prev) => (prev === linkedId ? null : prev));
+      }, 2200);
+    });
+
+    return () => window.cancelAnimationFrame(frame);
+  }, [loading, sortedPosts]);
 
   const profileName = getDisplayName(profile);
+  const shareAuthor = sharePost ? profileMap.get(sharePost.user_id) : null;
+  const shareAuthorName = getDisplayName(shareAuthor);
+  const shareAuthorColor = shareAuthor?.avatar_color || "#0A84FF";
+  const shareText = sharePost?.content.trim() ?? "";
 
   return (
     <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden">
@@ -998,28 +1339,79 @@ export function FeedView({
             </div>
           ) : (
             <div className="space-y-4">
-              {sortedPosts.map(({ post, likeCount, commentCount }) => {
-                const author = profileMap.get(post.user_id);
-                const authorName = getDisplayName(author);
-                const authorColor = author?.avatar_color || "#0A84FF";
-                const likedByMe = (likesByPost[post.id] ?? []).some(
-                  (like) => like.user_id === profile.id
-                );
-                const comments = commentsByPost[post.id] ?? [];
-                const commentsOpen = expandedComments.has(post.id);
-                const canDelete = post.user_id === profile.id || isAdmin;
-                const isConfirmingDelete = confirmDeleteId === post.id;
-                const isDeleting = deletingPostId === post.id;
-                const draft = commentDrafts[post.id] ?? "";
-                const isSubmittingComment = submittingCommentFor === post.id;
-                const text = post.content.trim();
-                const imageAlt = text || `Photo from ${authorName}`;
+              {sortedPosts.map(
+                ({
+                  post,
+                  displayPost,
+                  rootId,
+                  likeCount,
+                  commentCount,
+                  repostCount,
+                }) => {
+                  const isRepostEntry = Boolean(post.repost_of_id);
+                  const reposter = isRepostEntry
+                    ? profileMap.get(post.user_id)
+                    : null;
+                  const reposterName = getDisplayName(reposter);
+                  const author = profileMap.get(displayPost.user_id);
+                  const authorName = getDisplayName(author);
+                  const authorColor = author?.avatar_color || "#0A84FF";
+                  const likedByMe = (likesByPost[rootId] ?? []).some(
+                    (like) => like.user_id === profile.id
+                  );
+                  const comments = commentsByPost[rootId] ?? [];
+                  const commentsOpen = expandedComments.has(post.id);
+                  const canDelete =
+                    !isRepostEntry &&
+                    (displayPost.user_id === profile.id || isAdmin);
+                  const isConfirmingDelete = confirmDeleteId === post.id;
+                  const isDeleting = deletingPostId === post.id;
+                  const draft = commentDrafts[post.id] ?? "";
+                  const isSubmittingComment = submittingCommentFor === post.id;
+                  const repostedByMe = Boolean(myRepostByPost[rootId]);
+                  const isReposting = pendingRepostIds.has(rootId);
+                  const text = displayPost.content.trim();
+                  const imageAlt = text || `Photo from ${authorName}`;
+                  const isHighlighted = highlightedPostId === rootId;
 
-                return (
-                  <article
-                    key={post.id}
-                    className="overflow-hidden rounded-2xl border border-subtle bg-panel/80 shadow-panel backdrop-blur-xl transition-colors hover:border-strong"
-                  >
+                  return (
+                    <div
+                      key={post.id}
+                      data-feed-post-id={rootId}
+                      className={`space-y-1.5 rounded-2xl transition-shadow ${
+                        isHighlighted
+                          ? "ring-2 ring-accent/40 ring-offset-2 ring-offset-chat"
+                          : ""
+                      }`}
+                    >
+                      {/* Repost attribution header */}
+                      {isRepostEntry && (
+                        <div className="flex min-w-0 items-center gap-1.5 px-2 text-[11px] text-muted">
+                          <Repeat2 className="h-3.5 w-3.5 shrink-0 text-accent" />
+                          <span className="truncate">
+                            Reposted by{" "}
+                            <span className="font-semibold text-primary">
+                              {reposterName}
+                            </span>
+                            {post.user_id === profile.id && (
+                              <span className="font-normal text-faint">
+                                {" "}
+                                (you)
+                              </span>
+                            )}
+                          </span>
+                          <span className="shrink-0 text-faint">·</span>
+                          <time
+                            dateTime={post.created_at}
+                            title={formatMessageTimestamp(post.created_at)}
+                            className="shrink-0"
+                          >
+                            {formatRelativeTime(post.created_at)}
+                          </time>
+                        </div>
+                      )}
+
+                      <article className="overflow-hidden rounded-2xl border border-subtle bg-panel/80 shadow-panel backdrop-blur-xl transition-colors hover:border-strong">
                     {/* Author row */}
                     <div className="flex items-start gap-3 px-4 pt-4">
                       <Avatar
@@ -1039,7 +1431,7 @@ export function FeedView({
                               Admin
                             </span>
                           )}
-                          {post.user_id === profile.id && (
+                          {displayPost.user_id === profile.id && (
                             <span className="text-[10px] font-medium text-faint">
                               you
                             </span>
@@ -1053,10 +1445,12 @@ export function FeedView({
                             <span className="text-faint">·</span>
                           )}
                           <time
-                            dateTime={post.created_at}
-                            title={formatMessageTimestamp(post.created_at)}
+                            dateTime={displayPost.created_at}
+                            title={formatMessageTimestamp(
+                              displayPost.created_at
+                            )}
                           >
-                            {formatRelativeTime(post.created_at)}
+                            {formatRelativeTime(displayPost.created_at)}
                           </time>
                         </div>
                       </div>
@@ -1112,13 +1506,13 @@ export function FeedView({
                     )}
 
                     {/* Post image */}
-                    {post.image_url && (
+                    {displayPost.image_url && (
                       <div className="px-4 pt-3">
                         <button
                           type="button"
                           onClick={() =>
                             setLightboxImage({
-                              url: post.image_url!,
+                              url: displayPost.image_url!,
                               alt: imageAlt,
                             })
                           }
@@ -1127,7 +1521,7 @@ export function FeedView({
                         >
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
-                            src={post.image_url}
+                            src={displayPost.image_url}
                             alt={imageAlt}
                             loading="lazy"
                             className="max-h-[520px] w-full object-cover transition duration-200 group-hover/img:brightness-95"
@@ -1137,10 +1531,10 @@ export function FeedView({
                     )}
 
                     {/* Action bar */}
-                    <div className="mt-3 flex items-center gap-1 border-t border-subtle px-2.5 py-1.5">
+                    <div className="mt-3 flex flex-wrap items-center gap-1 border-t border-subtle px-2.5 py-1.5">
                       <button
                         type="button"
-                        onClick={() => void handleToggleLike(post.id)}
+                        onClick={() => void handleToggleLike(rootId)}
                         aria-pressed={likedByMe}
                         title={likedByMe ? "Unlike this post" : "Like this post"}
                         className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
@@ -1188,6 +1582,49 @@ export function FeedView({
                             {commentCount}
                           </span>
                         )}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={isReposting}
+                        onClick={() => void handleToggleRepost(displayPost)}
+                        aria-pressed={repostedByMe}
+                        title={repostedByMe ? "Undo repost" : "Repost this post"}
+                        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition disabled:cursor-wait disabled:opacity-60 ${
+                          repostedByMe
+                            ? "bg-voice-active text-online hover:brightness-110"
+                            : "text-secondary hover:bg-hover hover:text-primary"
+                        }`}
+                      >
+                        {isReposting ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Repeat2
+                            className={`h-4 w-4 transition-transform ${
+                              repostedByMe ? "scale-105" : ""
+                            }`}
+                          />
+                        )}
+                        <span>{repostedByMe ? "Reposted" : "Repost"}</span>
+                        {repostCount > 0 && (
+                          <span className="rounded-full bg-hover-strong px-1.5 py-0.5 text-[10px] font-bold">
+                            {repostCount}
+                          </span>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShareLinkCopied(false);
+                          setSharePost(displayPost);
+                        }}
+                        title="Share post"
+                        aria-label="Share post"
+                        className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-secondary transition hover:bg-hover hover:text-primary"
+                      >
+                        <Share2 className="h-4 w-4" />
+                        <span>Share</span>
                       </button>
                     </div>
 
@@ -1245,7 +1682,9 @@ export function FeedView({
                         )}
 
                         <form
-                          onSubmit={(e) => void handleAddComment(e, post.id)}
+                          onSubmit={(e) =>
+                            void handleAddComment(e, rootId, post.id)
+                          }
                           className="flex items-center gap-2"
                         >
                           <Avatar
@@ -1284,13 +1723,172 @@ export function FeedView({
                         </form>
                       </div>
                     )}
-                  </article>
-                );
-              })}
+                      </article>
+                    </div>
+                  );
+                }
+              )}
             </div>
           )}
         </div>
       </div>
+
+      {/* Share Post Sheet */}
+      {sharePost && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Share post"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-sm"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !sharingChannelId) {
+              setSharePost(null);
+            }
+          }}
+        >
+          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-strong bg-panel shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-subtle px-4 py-3">
+              <div className="min-w-0">
+                <h2 className="text-sm font-bold text-primary">Share post</h2>
+                <p className="mt-0.5 text-[11px] text-muted">
+                  Copy the link or send a preview to a chat channel.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={Boolean(sharingChannelId)}
+                onClick={() => setSharePost(null)}
+                title="Close"
+                aria-label="Close share sheet"
+                className="shrink-0 rounded-full p-1.5 text-muted transition hover:bg-hover-strong hover:text-primary disabled:opacity-40"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="max-h-[80dvh] overflow-y-auto p-4">
+              {/* Original post preview */}
+              <div className="flex items-start gap-3 rounded-xl border border-subtle bg-elevated p-3">
+                <Avatar
+                  name={shareAuthorName}
+                  color={shareAuthorColor}
+                  src={shareAuthor?.avatar_url}
+                  size="sm"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs font-semibold text-primary">
+                    {shareAuthorName}
+                  </p>
+                  {shareText ? (
+                    <p className="mt-1 line-clamp-3 whitespace-pre-wrap break-words text-xs leading-relaxed text-secondary">
+                      {shareText}
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-xs italic text-muted">
+                      Photo post
+                    </p>
+                  )}
+                  {sharePost.image_url && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={sharePost.image_url}
+                      alt={shareText || `Photo from ${shareAuthorName}`}
+                      className="mt-2 h-28 w-full rounded-lg object-cover"
+                    />
+                  )}
+                </div>
+              </div>
+
+              {/* Copy link */}
+              <button
+                type="button"
+                onClick={() => void handleCopyPostLink(sharePost)}
+                className="mt-3 flex w-full items-center gap-3 rounded-xl border border-subtle bg-panel px-3 py-2.5 text-left transition hover:border-accent/40 hover:bg-hover"
+              >
+                <span
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
+                    shareLinkCopied
+                      ? "bg-voice-active text-online"
+                      : "bg-active text-accent"
+                  }`}
+                >
+                  {shareLinkCopied ? (
+                    <Check className="h-4 w-4" />
+                  ) : (
+                    <Link2 className="h-4 w-4" />
+                  )}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold text-primary">
+                    {shareLinkCopied ? "Link copied" : "Copy Post Link"}
+                  </span>
+                  <span className="block truncate text-[11px] text-muted">
+                    Opens this post directly in the Feed
+                  </span>
+                </span>
+              </button>
+
+              {/* Share to a text channel */}
+              <div className="mt-4">
+                <p className="px-1 text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  Share to a Chat Channel
+                </p>
+                {shareChannelsByCategory.length === 0 ? (
+                  <p className="mt-2 rounded-xl border border-dashed border-strong px-3 py-4 text-center text-xs text-muted">
+                    No chat channels available yet.
+                  </p>
+                ) : (
+                  <div className="mt-2 space-y-3">
+                    {shareChannelsByCategory.map(([category, list]) => (
+                      <div key={category}>
+                        <p className="mb-1 px-1 text-[10px] font-semibold uppercase tracking-wider text-faint">
+                          {category}
+                        </p>
+                        <div className="space-y-1">
+                          {list.map((channel) => {
+                            const isSharingThis =
+                              sharingChannelId === channel.id;
+                            return (
+                              <button
+                                key={channel.id}
+                                type="button"
+                                disabled={Boolean(sharingChannelId)}
+                                onClick={() =>
+                                  void handleShareToChannel(channel)
+                                }
+                                className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition hover:bg-hover disabled:cursor-wait disabled:opacity-60"
+                              >
+                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-hover text-accent">
+                                  <Hash className="h-4 w-4" />
+                                </span>
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate text-sm font-medium text-primary">
+                                    #{channel.name}
+                                  </span>
+                                  {channel.topic && (
+                                    <span className="block truncate text-[11px] text-muted">
+                                      {channel.topic}
+                                    </span>
+                                  )}
+                                </span>
+                                {isSharingThis ? (
+                                  <Loader2 className="h-4 w-4 shrink-0 animate-spin text-accent" />
+                                ) : (
+                                  <Send className="h-3.5 w-3.5 shrink-0 text-muted" />
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Full-size Image Lightbox */}
       {lightboxImage && (

@@ -279,12 +279,13 @@ export function validateFeedImage(
 
 /**
  * Gravity-style hot ranking used by the Feed's "For You" tab:
- * (likes * 2 + comments * 3 + 1) / Math.pow(hoursSincePosted + 2, 1.5)
+ * (likes * 2 + comments * 3 + reposts * 4 + 1) / Math.pow(hoursSincePosted + 2, 1.5)
  */
 export function calculateFeedHotScore(
   post: { created_at: string },
   likeCount: number,
   commentCount: number,
+  repostCount: number = 0,
   nowMs: number = Date.now()
 ): number {
   const postedMs = new Date(post.created_at).getTime();
@@ -292,7 +293,7 @@ export function calculateFeedHotScore(
     ? 0
     : Math.max(0, (nowMs - postedMs) / 3_600_000);
   return (
-    (likeCount * 2 + commentCount * 3 + 1) /
+    (likeCount * 2 + commentCount * 3 + repostCount * 4 + 1) /
     Math.pow(hoursSincePosted + 2, 1.5)
   );
 }

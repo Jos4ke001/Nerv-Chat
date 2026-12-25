@@ -68,12 +68,19 @@ create table if not exists public.messages (
   user_id uuid not null references public.profiles (id) on delete cascade,
   content text not null default '',
   attachment_url text,
-  attachment_type text check (attachment_type in ('image', 'video')),
+  attachment_type text check (attachment_type in ('image', 'video', 'feed_post')),
+  feed_post_id uuid,
+  feed_post_snapshot jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz,
   constraint messages_content_or_attachment_check check (
     char_length(content) <= 2000
-    and (char_length(btrim(content)) > 0 or attachment_url is not null)
+    and (
+      char_length(btrim(content)) > 0
+      or attachment_url is not null
+      or feed_post_id is not null
+      or feed_post_snapshot is not null
+    )
   )
 );
 
@@ -81,7 +88,7 @@ create table if not exists public.messages (
 alter table public.messages
   add column if not exists attachment_url text,
   add column if not exists attachment_type text
-  check (attachment_type in ('image', 'video'));
+  check (attachment_type in ('image', 'video', 'feed_post'));
 
 -- Ensure existing databases allow empty content when an attachment is present
 do $$
@@ -114,7 +121,12 @@ begin
     alter table public.messages
       add constraint messages_content_or_attachment_check check (
         char_length(content) <= 2000
-        and (char_length(btrim(content)) > 0 or attachment_url is not null)
+        and (
+          char_length(btrim(content)) > 0
+          or attachment_url is not null
+          or feed_post_id is not null
+          or feed_post_snapshot is not null
+        )
       );
   end if;
 end $$;
@@ -520,7 +532,7 @@ begin
 end $$;
 
 -- ============================================================
--- 10. Social Feed — posts, likes, and comments
+-- 10. Social Feed — posts, reposts, likes, comments, and chat share previews
 -- ============================================================
 
 create table if not exists public.feed_posts (
@@ -528,19 +540,118 @@ create table if not exists public.feed_posts (
   user_id uuid not null references public.profiles (id) on delete cascade,
   content text not null default '',
   image_url text,
+  repost_of_id uuid references public.feed_posts (id) on delete cascade,
   created_at timestamptz not null default now(),
   updated_at timestamptz,
   constraint feed_posts_content_or_image_check check (
     char_length(content) <= 2000
-    and (char_length(btrim(content)) > 0 or image_url is not null)
+    and (
+      char_length(btrim(content)) > 0
+      or image_url is not null
+      or repost_of_id is not null
+    )
+  ),
+  constraint feed_posts_no_self_repost_check check (
+    repost_of_id is null or repost_of_id <> id
   )
 );
+
+-- 10a. Reposts — safe to re-run on existing databases
+alter table public.feed_posts
+  add column if not exists repost_of_id uuid references public.feed_posts (id) on delete cascade;
+
+alter table public.feed_posts
+  drop constraint if exists feed_posts_content_or_image_check;
+alter table public.feed_posts
+  add constraint feed_posts_content_or_image_check check (
+    char_length(content) <= 2000
+    and (
+      char_length(btrim(content)) > 0
+      or image_url is not null
+      or repost_of_id is not null
+    )
+  );
+
+alter table public.feed_posts
+  drop constraint if exists feed_posts_no_self_repost_check;
+alter table public.feed_posts
+  add constraint feed_posts_no_self_repost_check check (
+    repost_of_id is null or repost_of_id <> id
+  );
 
 create index if not exists feed_posts_created_at_idx
   on public.feed_posts (created_at desc);
 
 create index if not exists feed_posts_user_id_idx
   on public.feed_posts (user_id);
+
+create index if not exists feed_posts_repost_of_id_idx
+  on public.feed_posts (repost_of_id);
+
+create unique index if not exists feed_posts_user_repost_unique
+  on public.feed_posts (user_id, repost_of_id)
+  where repost_of_id is not null;
+
+-- 10b. Shared Feed post previews in chat — reuses attachment_url, no media uploads
+alter table public.messages
+  add column if not exists feed_post_id uuid,
+  add column if not exists feed_post_snapshot jsonb;
+
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_constraint
+    where conrelid = 'public.messages'::regclass
+      and conname = 'messages_feed_post_id_fkey'
+  ) then
+    alter table public.messages
+      add constraint messages_feed_post_id_fkey
+      foreign key (feed_post_id) references public.feed_posts (id) on delete set null;
+  end if;
+end $$;
+
+create index if not exists messages_feed_post_id_idx
+  on public.messages (feed_post_id)
+  where feed_post_id is not null;
+
+-- Refresh message checks so feed_post previews are valid even without text or images
+do $$
+declare
+  constraint_name text;
+begin
+  for constraint_name in
+    select con.conname
+    from pg_constraint con
+    join pg_class rel on rel.oid = con.conrelid
+    join pg_namespace nsp on nsp.oid = rel.relnamespace
+    where nsp.nspname = 'public'
+      and rel.relname = 'messages'
+      and con.contype = 'c'
+      and pg_get_constraintdef(con.oid) like '%attachment_type%'
+  loop
+    execute format('alter table public.messages drop constraint %I', constraint_name);
+  end loop;
+end $$;
+
+alter table public.messages
+  drop constraint if exists messages_attachment_type_check;
+alter table public.messages
+  add constraint messages_attachment_type_check
+  check (attachment_type in ('image', 'video', 'feed_post'));
+
+alter table public.messages
+  drop constraint if exists messages_content_or_attachment_check;
+alter table public.messages
+  add constraint messages_content_or_attachment_check check (
+    char_length(content) <= 2000
+    and (
+      char_length(btrim(content)) > 0
+      or attachment_url is not null
+      or feed_post_id is not null
+      or feed_post_snapshot is not null
+    )
+  );
 
 create table if not exists public.feed_likes (
   id uuid primary key default gen_random_uuid(),

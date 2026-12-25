@@ -32,19 +32,34 @@ export interface Channel {
   accent_color?: string | null;
 }
 
+export type MessageAttachmentType = "image" | "video" | "feed_post";
+
+export interface SharedFeedPostSnapshot {
+  id: string;
+  user_id: string;
+  content: string;
+  created_at: string;
+  author_name?: string | null;
+  author_username?: string | null;
+  author_color?: string | null;
+  author_avatar_url?: string | null;
+}
+
 export interface ChatMessage {
   id: string;
   channel_id: string;
   user_id: string;
   content: string;
   attachment_url?: string | null;
-  attachment_type?: "image" | "video" | null;
+  attachment_type?: MessageAttachmentType | null;
+  feed_post_id?: string | null;
+  feed_post_snapshot?: SharedFeedPostSnapshot | null;
   reply_to_id?: string | null;
   reply_to?: {
     id: string;
     content: string;
     user_id: string;
-    attachment_type?: "image" | "video" | null;
+    attachment_type?: MessageAttachmentType | null;
     attachment_url?: string | null;
   } | null;
   created_at: string;
@@ -65,6 +80,7 @@ export interface FeedPost {
   user_id: string;
   content: string;
   image_url: string | null;
+  repost_of_id?: string | null;
   created_at: string;
   updated_at?: string | null;
 }

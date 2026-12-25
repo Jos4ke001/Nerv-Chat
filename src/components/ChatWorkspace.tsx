@@ -53,10 +53,12 @@ import { getProfileTheme } from "@/lib/profileThemes";
 import type {
   Channel,
   ChatMessage,
+  FeedPost,
   MessageReaction,
   PresenceMember,
   Profile,
   ServerSettings,
+  SharedFeedPostSnapshot,
 } from "@/types/chat";
 import {
   ACCEPT_IMAGE_STRING,
@@ -65,6 +67,7 @@ import {
   formatCompactTime,
   formatDateDivider,
   formatFileSize,
+  formatRelativeTime,
   getBubbleTextColor,
   getDisplayName,
   getMediaExtension,
@@ -185,6 +188,97 @@ function groupReactions(
     const ib = (TAPBACK_EMOJIS as readonly string[]).indexOf(b.emoji);
     return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
   });
+}
+
+function FeedPostPreviewCard({
+  snapshot,
+  imageUrl,
+  profileMap,
+  onOpenImage,
+}: {
+  snapshot: SharedFeedPostSnapshot;
+  imageUrl?: string | null;
+  profileMap: Map<string, Profile>;
+  onOpenImage: (url: string, alt: string) => void;
+}) {
+  const [imageFailed, setImageFailed] = useState(false);
+  const liveAuthor = profileMap.get(snapshot.user_id);
+  const authorName = getDisplayName(
+    liveAuthor ?? {
+      display_name: snapshot.author_name,
+      username: snapshot.author_username,
+    }
+  );
+  const authorColor = liveAuthor?.avatar_color || snapshot.author_color || "#0A84FF";
+  const authorAvatar = liveAuthor?.avatar_url ?? snapshot.author_avatar_url ?? null;
+  const username = liveAuthor?.username ?? snapshot.author_username ?? null;
+  const text = (snapshot.content ?? "").trim();
+  const showImage = Boolean(imageUrl) && !imageFailed;
+
+  return (
+    <div className="w-[min(78vw,340px)] max-w-full overflow-hidden rounded-2xl border border-strong bg-panel text-left text-primary shadow-sm">
+      <div className="flex items-center gap-2 border-b border-subtle px-3 py-2">
+        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-active text-accent">
+          <Newspaper className="h-3 w-3" />
+        </span>
+        <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
+          Shared from Feed
+        </span>
+      </div>
+
+      <div className="px-3 pb-3 pt-2.5">
+        <div className="flex items-center gap-2">
+          <Avatar
+            name={authorName}
+            color={authorColor}
+            src={authorAvatar}
+            size="sm"
+          />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xs font-semibold text-primary">
+              {authorName}
+            </p>
+            <p className="truncate text-[10px] text-muted">
+              {username ? `@${username} · ` : ""}
+              {formatRelativeTime(snapshot.created_at)}
+            </p>
+          </div>
+        </div>
+
+        {text && (
+          <p className="mt-2 line-clamp-4 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-body">
+            {text}
+          </p>
+        )}
+
+        {showImage && imageUrl && (
+          <button
+            type="button"
+            onClick={() =>
+              onOpenImage(imageUrl, text || `Photo from ${authorName}`)
+            }
+            title="Click to view full size"
+            className="group/feedimg mt-2.5 block w-full overflow-hidden rounded-xl border border-subtle bg-black/5 focus:outline-none focus:ring-2 focus:ring-accent/40"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={imageUrl}
+              alt={text || `Photo from ${authorName}`}
+              loading="lazy"
+              onError={() => setImageFailed(true)}
+              className="block max-h-64 w-full object-cover transition duration-150 group-hover/feedimg:brightness-95"
+            />
+          </button>
+        )}
+
+        {!text && !showImage && (
+          <p className="mt-2 text-xs italic text-muted">
+            The original post is no longer available.
+          </p>
+        )}
+      </div>
+    </div>
+  );
 }
 
 export function ChatWorkspace({
@@ -321,6 +415,7 @@ export function ChatWorkspace({
 
   const activeChannelIdRef = useRef<string | null>(null);
   const activeVoiceChannelIdRef = useRef<string | null>(null);
+  const viewModeRef = useRef<"chat" | "feed">(viewMode);
   const profileRef = useRef<Profile>(profile);
   const globalChannelRef = useRef<RealtimeChannel | null>(null);
   const globalChannelSubscribedRef = useRef(false);
@@ -339,6 +434,10 @@ export function ChatWorkspace({
   useEffect(() => {
     activeChannelIdRef.current = activeChannelId;
   }, [activeChannelId]);
+
+  useEffect(() => {
+    viewModeRef.current = viewMode;
+  }, [viewMode]);
 
   useEffect(() => {
     activeVoiceChannelIdRef.current = activeVoiceChannelId;
@@ -474,6 +573,12 @@ export function ChatWorkspace({
       stageMediaFile(file);
     }
   };
+
+  // Open the Feed directly when arriving from a copied post link (?post=...#feed)
+  useEffect(() => {
+    const linkedPostId = new URLSearchParams(window.location.search).get("post");
+    if (linkedPostId) setViewMode("feed");
+  }, []);
 
   // PWA install prompt listener
   useEffect(() => {
@@ -716,6 +821,15 @@ export function ChatWorkspace({
     }
   }, [activeChannelId, loadingMessages, scrollToBottom]);
 
+  // Return to the latest message after viewing the Feed if the user was at the bottom
+  useEffect(() => {
+    if (viewMode !== "chat" || !activeChannelId || !isNearBottomRef.current) {
+      return;
+    }
+    const frame = requestAnimationFrame(() => scrollToBottom(false));
+    return () => cancelAnimationFrame(frame);
+  }, [viewMode, activeChannelId, scrollToBottom]);
+
   // Clear reply state when switching channels
   useEffect(() => {
     setReplyingTo(null);
@@ -819,9 +933,12 @@ export function ChatWorkspace({
           });
 
           if (incoming.channel_id === activeChannelIdRef.current) {
-            if (isNearBottomRef.current || incoming.user_id === profile.id) {
+            if (
+              viewModeRef.current === "chat" &&
+              (isNearBottomRef.current || incoming.user_id === profile.id)
+            ) {
               requestAnimationFrame(() => scrollToBottom(true));
-            } else {
+            } else if (!isNearBottomRef.current) {
               setShowJumpButton(true);
             }
             setTypingUsers((prev) => {
@@ -1265,6 +1382,61 @@ export function ChatWorkspace({
     }
 
     setReplyingTo(null);
+  };
+
+  // Share a Feed post into a chat channel as an embedded preview card.
+  // Reuses the post's existing attachment_url — nothing is uploaded or copied.
+  const handleShareFeedPostToChannel = async (
+    channelId: string,
+    post: FeedPost
+  ): Promise<string | null> => {
+    const channel = channels.find(
+      (candidate) => candidate.id === channelId && candidate.type !== "voice"
+    );
+    if (!channel) return "That chat channel is no longer available.";
+
+    const rootId = post.repost_of_id ?? post.id;
+    const author = profileMap.get(post.user_id);
+    const snapshot: SharedFeedPostSnapshot = {
+      id: rootId,
+      user_id: post.user_id,
+      content: post.content,
+      created_at: post.created_at,
+      author_name: author ? getDisplayName(author) : null,
+      author_username: author?.username ?? null,
+      author_color: author?.avatar_color ?? null,
+      author_avatar_url: author?.avatar_url ?? null,
+    };
+
+    const { data, error } = await supabase
+      .from("messages")
+      .insert({
+        channel_id: channelId,
+        user_id: profile.id,
+        content: "",
+        attachment_url: post.image_url ?? null,
+        attachment_type: "feed_post",
+        feed_post_id: rootId,
+        feed_post_snapshot: snapshot,
+      })
+      .select()
+      .single();
+
+    if (error) return error.message;
+
+    if (data) {
+      const inserted = data as ChatMessage;
+      setMessagesByChannel((prev) => {
+        const list = prev[channelId] ?? [];
+        if (list.some((m) => m.id === inserted.id)) return prev;
+        return {
+          ...prev,
+          [channelId]: [...list, inserted],
+        };
+      });
+    }
+
+    return null;
   };
 
   const handleComposerKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -3473,6 +3645,11 @@ export function ChatWorkspace({
                     const authorName = getDisplayName(author);
                     const authorColor = author?.avatar_color || "#0A84FF";
                     const isOwn = msg.user_id === profile.id;
+                    const sharedFeedSnapshot = msg.feed_post_snapshot ?? null;
+                    const isFeedShare =
+                      msg.attachment_type === "feed_post" ||
+                      Boolean(sharedFeedSnapshot) ||
+                      Boolean(msg.feed_post_id);
                     const isEditing = editingMessageId === msg.id;
                     const isConfirmingDelete = confirmDeleteId === msg.id;
                     const bubbleAccent =
@@ -3595,7 +3772,10 @@ export function ChatWorkspace({
                                           ? "Photo"
                                           : replied.attachment_type === "video"
                                             ? "Video"
-                                            : "Message")
+                                            : replied.attachment_type ===
+                                                "feed_post"
+                                              ? "Shared post"
+                                              : "Message")
                                       : "Original message unavailable";
                                     return (
                                       <button
@@ -3624,9 +3804,13 @@ export function ChatWorkspace({
                                   })()}
                                 <div className="relative">
                                   {(() => {
-                                    const hasMedia = Boolean(msg.attachment_url);
-                                  const hasText = msg.content.trim().length > 0;
-                                  const mediaOnly = hasMedia && !hasText;
+                                  const hasMedia =
+                                    !isFeedShare && Boolean(msg.attachment_url);
+                                  const hasText =
+                                    !isFeedShare &&
+                                    msg.content.trim().length > 0;
+                                  const mediaOnly =
+                                    isFeedShare || (hasMedia && !hasText);
 
                                   return (
                                     <div
@@ -3646,7 +3830,24 @@ export function ChatWorkspace({
                                           : "rounded-2xl rounded-bl-sm bg-bubble-in text-primary"
                                       }`}
                                     >
-                                      {msg.attachment_url &&
+                                      {isFeedShare &&
+                                        (sharedFeedSnapshot ? (
+                                          <FeedPostPreviewCard
+                                            snapshot={sharedFeedSnapshot}
+                                            imageUrl={msg.attachment_url}
+                                            profileMap={profileMap}
+                                            onOpenImage={(url, alt) =>
+                                              setLightboxImage({ url, alt })
+                                            }
+                                          />
+                                        ) : (
+                                          <div className="w-[min(78vw,300px)] rounded-2xl border border-strong bg-panel p-3 text-left text-xs text-muted">
+                                            Shared feed post preview is unavailable.
+                                          </div>
+                                        ))}
+
+                                      {!isFeedShare &&
+                                        msg.attachment_url &&
                                         msg.attachment_type === "image" && (
                                           <button
                                             type="button"
@@ -3680,7 +3881,8 @@ export function ChatWorkspace({
                                           </button>
                                         )}
 
-                                      {msg.attachment_url &&
+                                      {!isFeedShare &&
+                                        msg.attachment_url &&
                                         msg.attachment_type === "video" && (
                                           <video
                                             controls
@@ -3743,16 +3945,21 @@ export function ChatWorkspace({
                                   <button
                                     type="button"
                                     title={
-                                      msg.content.trim()
-                                        ? "Copy text"
-                                        : "Copy media link"
+                                      isFeedShare
+                                        ? "Copy post text"
+                                        : msg.content.trim()
+                                          ? "Copy text"
+                                          : "Copy media link"
                                     }
                                     onClick={async () => {
                                       try {
                                         await navigator.clipboard.writeText(
-                                          msg.content.trim() ||
-                                            msg.attachment_url ||
-                                            ""
+                                          isFeedShare
+                                            ? sharedFeedSnapshot?.content.trim() ||
+                                                "Shared from Feed"
+                                            : msg.content.trim() ||
+                                                msg.attachment_url ||
+                                                ""
                                         );
                                         setCopiedMessageId(msg.id);
                                         setTimeout(
@@ -3790,7 +3997,7 @@ export function ChatWorkspace({
                                   </button>
                                   {(isOwn || isAdmin) && (
                                     <>
-                                      {isOwn && (
+                                      {isOwn && !isFeedShare && (
                                         <button
                                           type="button"
                                           title="Edit"
@@ -3996,7 +4203,9 @@ export function ChatWorkspace({
                         ? "Photo"
                         : replyingTo.attachment_type === "video"
                           ? "Video"
-                          : "Message")}
+                          : replyingTo.attachment_type === "feed_post"
+                            ? "Shared post"
+                            : "Message")}
                   </p>
                 </div>
                 <button
@@ -4148,8 +4357,10 @@ export function ChatWorkspace({
             profile={profile}
             profileMap={profileMap}
             isAdmin={isAdmin}
+            channels={channels}
             showToast={showToast}
             onOpenMobileMenu={() => setMobileSidebarOpen(true)}
+            onSharePostToChannel={handleShareFeedPostToChannel}
           />
         </div>
       </main>

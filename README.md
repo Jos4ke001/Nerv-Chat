@@ -15,8 +15,9 @@ NERV02 is a full-stack, cross-platform Progressive Web App (PWA) designed for pr
 
 ### Dedicated Social Feed & Ranking Algorithm
 * **Seamless Chat / Feed Switcher:** Toggle instantly between real-time chat rooms and a dedicated community Feed without losing scroll position or message drafts.
-* **15 MB Image & GIF Posts:** Validated image-only post composer (JPEG, PNG, GIF, WebP) with lightbox previews, real-time likes, and expandable comment threads.
-* **For You (Hot) vs. Latest Ranking:** Ranks posts dynamically using a time-decay gravity engagement formula `(likes * 2 + comments * 3 + 1) / (hoursSincePosted + 2)^1.5` alongside chronological sorting.
+* **15 MB Image & GIF Posts:** Validated image-only post composer (JPEG, PNG, GIF, WebP) with lightbox previews, real-time likes, expandable comment threads, and one-tap reposts with `Reposted by` attribution.
+* **Share Posts Anywhere:** Copy a deep link that jumps straight to a Feed post (`?post=...#feed`) or share an embedded Feed preview card to any chat channel — reusing the original attachment URL with no media re-upload.
+* **For You (Hot) vs. Latest Ranking:** Ranks posts dynamically using a time-decay gravity engagement formula `(likes * 2 + comments * 3 + reposts * 4 + 1) / (hoursSincePosted + 2)^1.5` alongside chronological sorting.
 
 ### Low-Latency Voice Channels (WebRTC)
 * **LiveKit Audio Rooms:** Dedicated **VOICE CHANNELS** section powered by LiveKit Cloud with server-side JWT token generation (`/api/livekit/token`).
