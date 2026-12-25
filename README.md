@@ -1,121 +1,71 @@
-# Nerv — Friend Group Chat PWA
+#NERV02 — Real-Time Chat, Voice & Social Feed Progressive Web App
 
-A dark-mode, iMessage/Telegram-inspired Progressive Web App built with **Next.js (App Router)**, **Tailwind CSS**, and **Supabase** for authentication, real-time text chat channels, typing indicators, and online member presence — plus **LiveKit Cloud** voice channels.
+NERV02 is a full-stack, cross-platform Progressive Web App (PWA) designed for private communities and friend groups. Built with an iMessage-inspired floating panel interface (supporting both Dark Mode and warm Light Mode), it combines real-time messaging, 50 MB media sharing, low-latency WebRTC voice channels, a ranked Social Feed, and "no-Nitro" profile customization.
 
----
+✨ Key Features
 
-## Quick Start: Where to Paste Your Supabase URL & Anon Key
 
-### 1. Create a Supabase Project
-1. Go to [supabase.com](https://supabase.com) and create a new free project.
-2. Wait ~1 minute for the database to finish provisioning.
+💬 Real-Time Chat & Media Sharing
 
-### 2. Run the Database Schema (One Click)
-1. In your Supabase Dashboard, open **SQL Editor** in the left sidebar.
-2. Click **New query**.
-3. Copy the entire contents of [`supabase/schema.sql`](./supabase/schema.sql) and paste it into the editor.
-4. Click **Run**.
+• Floating Panel UI (Dark & Warm Light Mode): Responsive desktop and mobile layout featuring frosted-glass headers, rounded-2xl floating panels, and a persistent Light/Dark theme switcher.
+• 50 MB Chat Media Pipeline: Drag-and-drop, clipboard-paste, or upload images, animated GIFs, and inline HTML5 videos (MP4, WebM, MOV) rendered borderless inside chat bubbles via Supabase Storage.
+• Interactive Messaging: Real-time typing indicators, unread badges, date dividers, inline message editing/deletion, and live emoji tapback reactions (message_reactions).
 
-This creates:
-- `profiles` (usernames, display names, avatar colors + auto-profile trigger on sign-up)
-- `channels` (pre-seeded with `#general`, `#random`, `#gaming`, `#music`, and `#media`)
-- `messages` (real-time enabled with Row Level Security so users can only edit/delete their own messages)
-- `feed_posts`, `feed_likes`, and `feed_comments` (Social Feed posts, likes, and comments — re-run `schema.sql` after pulling this update)
+📰 Dedicated Social Feed & Ranking Algorithm
 
-### 3. Find Your Supabase URL and Anon Key
-In your Supabase Dashboard, open:
-- **Project Settings → API** (or **Project Settings → API Keys**)
+• Seamless Chat / Feed Switcher: Toggle instantly between real-time chat rooms and a dedicated community Feed without losing scroll position or message drafts.
+• 15 MB Image & GIF Posts: Validated image-only post composer (JPEG, PNG, GIF, WebP) with lightbox previews, real-time likes, and expandable comment threads.
+• For You (Hot) vs. Latest Ranking: Ranks posts dynamically using a time-decay gravity engagement formula (likes * 2 + comments * 3 + 1) / (hoursSincePosted + 2)^1.5 alongside chronological sorting.
 
-Copy:
-- **Project URL** — looks like `https://abcdefghijklmno.supabase.co`
-- **anon / public key** (or **Publishable key** starting with `sb_publishable_...`)
+🎙️ Low-Latency Voice Channels (WebRTC)
 
-### 4. Paste Them Into `.env.local`
-Open the file [`.env.local`](./.env.local) in the root of this project and replace the two placeholder lines:
+• LiveKit Audio Rooms: Dedicated VOICE CHANNELS section powered by LiveKit Cloud with server-side JWT token generation (/api/livekit/token).
+• Pre-Join Live Presence: Real-time participant tracking via Supabase Realtime Presence so members see who is active in a voice channel before joining.
+• Non-Blocking Docked Controls: Active voice bar docked cleanly inside the sidebar with live speaking rings, mute toggles, and disconnect controls—allowing uninterrupted texting while in voice chat.
 
-```env
-NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=YOUR_ANON_OR_PUBLISHABLE_KEY
-```
+🎨 Custom Profile Themes & Admin Moderation
 
-*(There is also a template at `.env.local.example`.)*
+• Free Profile Customization: Animated GIF or static avatars, custom cover banners, bios, and 6 selectable profile card themes (e.g., Crimson Eva, Cyber Neon, Sunset Gold).
+• Granular Admin Controls: Role-based permissions (SECURITY DEFINER RLS checks) allowing admins to customize the server name/icon/banner, set per-channel wallpapers and bubble accent colors, manage channel groups (+ New Group), promote/demote admins, and moderate members or messages.
 
-### 5. Optional: Instant Friend Sign-Up (Skip Email Verification)
-For a small friend group, you can disable email confirmation so friends can chat immediately after registering:
-- Supabase Dashboard → **Authentication → Sign In / Providers → Email**
-- Turn **OFF** `Confirm email` and click **Save**.
+🛠️ Tech Stack
 
-### 6. Run the App
-```bash
+
+Layer	Technology
+Frontend
+	Next.js (App Router), React, TypeScript, Tailwind CSS
+Backend & Database
+	Supabase (PostgreSQL, Auth, Realtime Presence, Storage, RLS)
+Voice Infrastructure
+	LiveKit Cloud (livekit-client, @livekit/components-react, livekit-server-sdk)
+Deployment & CI/CD
+	Vercel (Automated GitHub branch previews & production deployments)
+
+🛠️ Tech StackExport to Sheets
+
+🏗️ Architecture & Engineering Highlights
+
+• Database Security (RLS): Engineered PostgreSQL Row-Level Security policies across 8+ relational tables (profiles, channels, messages, message_reactions, server_settings, feed_posts, feed_likes, feed_comments) using non-recursive SECURITY DEFINER helper functions.
+• Tiered Storage Validation: Enforced client- and bucket-level MIME filtering and size caps (50 MB for chat attachments; 15 MB image-only for Feed posts) with PostgREST schema cache synchronization.
+• Collaborator Workflow: Built using Git feature branches, pull requests, rebase conflict resolution, and automated Vercel production builds.
+
+🚀 Local Setup
+
+1. Clone the repository:bash
+git clone https://github.com/Jos4ke001/Nerv-Chat.git
+cd Nerv-Chat
+
+2. Install dependencies:bash
 npm install
-npm run dev
-```
-*(If you were already running `npm run dev` before editing `.env.local`, press `Ctrl + C` and start it again so Next.js loads the new env vars.)*
 
-Open `http://localhost:3000` in your browser. If your keys aren't pasted yet, Hearth will display an in-app **Connect Supabase** setup screen instead of crashing.
-
----
-
-## Voice Channels (LiveKit Cloud)
-
-Hearth includes Discord-style **voice channels** powered by [LiveKit Cloud](https://cloud.livekit.io). Audio is routed through a LiveKit project you create yourself — the app never sees your API secret in the browser.
-
-### 1. Create a LiveKit Project
-1. Sign up at [cloud.livekit.io](https://cloud.livekit.io) and create a project.
-2. Open your project's **Settings** page.
-
-### 2. Copy Your Credentials
-- **API Key** and **API Secret** — server-only; the secret is used solely by the `/api/livekit/token` route to sign join tokens.
-- **WebSocket URL** — looks like `wss://your-project.livekit.cloud`.
-
-### 3. Add Them to `.env.local`
-Append to [.env.local](./.env.local) (a template lives at `.env.local.example`):
-
-```env
-LIVEKIT_API_KEY=YOUR_LIVEKIT_API_KEY
-LIVEKIT_API_SECRET=YOUR_LIVEKIT_API_SECRET
+3. Configure environment variables:
+Create a .env.local file in the root directory:env
+NEXT_PUBLIC_SUPABASE_URL=your_supabase_project_url
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
 NEXT_PUBLIC_LIVEKIT_URL=wss://your-project.livekit.cloud
-```
+LIVEKIT_API_KEY=your_livekit_api_key
+LIVEKIT_API_SECRET=your_livekit_api_secret
+Use code with caution.
+4. Run the development server:bash
+npm run dev
 
-Then restart `npm run dev` so Next.js loads the new variables.
-
-### 4. Update the Database (If Needed)
-If your Supabase project was created **before** voice channels existed, re-run [`supabase/schema.sql`](./supabase/schema.sql) in the SQL Editor. It is safe to re-run — it adds the `type` column (`text` | `voice`) to `channels` with `add column if not exists`.
-
-### 5. Deploying to Vercel
-Vercel does not read `.env.local`. Add the same three variables under **Project → Settings → Environment Variables**.
-
-### Using Voice Channels
-- Click the **+** next to a category and pick **Voice** as the room type.
-- Click a voice channel in the sidebar to join — a voice bar appears at the bottom of the screen.
-- Toggle your mic with the mic button; leave with the red phone button.
-- The connection stays alive while you switch text channels; joining another voice channel leaves the current one.
-- Without LiveKit env vars set, clicking a voice channel shows a "not configured" message instead of crashing.
-
----
-
-## Install as a PWA (Desktop & Phone)
-Build and run in production mode so the service worker registers:
-```bash
-npm run build
-npm run start
-```
-Then:
-- **Chrome / Edge (Desktop):** Click the install icon in the address bar, or click **Install Hearth App** inside the app sidebar.
-- **Android (Chrome):** Menu (⋮) → **Add to Home screen / Install app**.
-- **iPhone / iPad (Safari):** **Share** → **Add to Home Screen**.
-
----
-
-## Features Included
-- Dark-mode iMessage/Telegram-inspired layout (collapsible channel categories, chat feed, centered Room Info & Members sheet, mobile drawers)
-- Email/password authentication with display name & avatar color picker
-- Profile settings modal with Cover Picture & Profile Picture uploads to `chat-media`, display name, and bio (gradient cover fallback based on avatar color)
-- Admin Server Settings modal (`server_settings`, id = 1) for the sidebar server name, circular icon, and Room Info cover banner, uploaded to `chat-media` and synced live via Realtime
-- Real-time messages, edits, deletes, and unread channel indicators via Supabase Realtime
-- Dedicated Social Feed alongside Chat (sidebar Chat / Feed pill): text + image/GIF posts (15 MB cap, no videos), likes, expandable comments, author/admin post deletion, and a "For You" gravity-ranked vs "Latest" chronological toggle
-- Live online/offline member list via Supabase Presence
-- Live typing indicators via Supabase Broadcast
-- Create new text or voice channels right from the sidebar
-- Discord-style voice channels (LiveKit Cloud): join/leave, mute, speaking indicators, and a persistent voice bar that survives channel switching
-- Installable Progressive Web App with Web App Manifest, custom icons, and lightweight service worker
