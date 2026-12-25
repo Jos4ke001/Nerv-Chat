@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import {
   Calendar,
+  Palette,
   Pencil,
   Shield,
   ShieldOff,
@@ -12,6 +13,7 @@ import {
 } from "lucide-react";
 import type { Profile } from "@/types/chat";
 import { getCoverGradient, getDisplayName } from "@/lib/utils";
+import { getProfileTheme } from "@/lib/profileThemes";
 import { Avatar } from "./Avatar";
 
 interface MemberProfileCardProps {
@@ -54,6 +56,7 @@ export function MemberProfileCard({
   const statusText = member.status?.trim() || "";
   const bioText = member.bio?.trim() || "";
   const accentColor = member.avatar_color || "#0A84FF";
+  const theme = getProfileTheme(member.profile_theme);
 
   useEffect(() => {
     const handleKeyDown = (e: globalThis.KeyboardEvent) => {
@@ -75,7 +78,14 @@ export function MemberProfileCard({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="nerv-scroll-thin max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-[28px] border border-strong bg-panel shadow-panel backdrop-blur-2xl">
+      <div
+        className="nerv-scroll-thin max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-[28px] border bg-panel shadow-panel backdrop-blur-2xl"
+        style={{
+          borderColor: theme.borderColor,
+          backgroundImage: theme.cardTint,
+          boxShadow: theme.cardGlow,
+        }}
+      >
         {/* Full-bleed Cover Picture */}
         <div
           className="relative h-36 w-full overflow-hidden"
@@ -143,11 +153,22 @@ export function MemberProfileCard({
                 </span>
               )}
               {isMemberAdmin && (
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-accent/25 bg-active px-2 py-0.5 text-[10px] font-medium text-accent">
+                <span
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold"
+                  style={theme.badge}
+                >
                   <Shield className="h-2.5 w-2.5" />
                   Admin
                 </span>
               )}
+              <span
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold"
+                style={theme.badge}
+                title={`${theme.name} profile theme`}
+              >
+                <Palette className="h-2.5 w-2.5" />
+                {theme.name}
+              </span>
             </div>
             <p className="text-xs text-muted">@{member.username}</p>
           </div>

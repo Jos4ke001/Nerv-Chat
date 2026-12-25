@@ -20,6 +20,7 @@ This creates:
 - `profiles` (usernames, display names, avatar colors + auto-profile trigger on sign-up)
 - `channels` (pre-seeded with `#general`, `#random`, `#gaming`, `#music`, and `#media`)
 - `messages` (real-time enabled with Row Level Security so users can only edit/delete their own messages)
+- `feed_posts`, `feed_likes`, and `feed_comments` (Social Feed posts, likes, and comments — re-run `schema.sql` after pulling this update)
 
 ### 3. Find Your Supabase URL and Anon Key
 In your Supabase Dashboard, open:
@@ -112,6 +113,7 @@ Then:
 - Profile settings modal with Cover Picture & Profile Picture uploads to `chat-media`, display name, and bio (gradient cover fallback based on avatar color)
 - Admin Server Settings modal (`server_settings`, id = 1) for the sidebar server name, circular icon, and Room Info cover banner, uploaded to `chat-media` and synced live via Realtime
 - Real-time messages, edits, deletes, and unread channel indicators via Supabase Realtime
+- Dedicated Social Feed alongside Chat (sidebar Chat / Feed pill): text + image/GIF posts (15 MB cap, no videos), likes, expandable comments, author/admin post deletion, and a "For You" gravity-ranked vs "Latest" chronological toggle
 - Live online/offline member list via Supabase Presence
 - Live typing indicators via Supabase Broadcast
 - Create new text or voice channels right from the sidebar

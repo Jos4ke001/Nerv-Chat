@@ -243,3 +243,80 @@ export function validateMediaFile(
     type: file.type.startsWith("video/") ? "video" : "image",
   };
 }
+
+/** Feed posts accept still images / GIFs only (no videos) and cap uploads at 15 MB. */
+export const MAX_FEED_IMAGE_SIZE_BYTES = 15 * 1024 * 1024; // 15 MB
+
+export const FEED_IMAGE_MIME_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/gif",
+  "image/webp",
+] as const;
+
+export const FEED_IMAGE_ACCEPT = FEED_IMAGE_MIME_TYPES.join(",");
+
+export function validateFeedImage(
+  file: File
+): { ok: true } | { ok: false; error: string } {
+  if (!(FEED_IMAGE_MIME_TYPES as readonly string[]).includes(file.type)) {
+    return {
+      ok: false,
+      error:
+        "Feed posts only accept JPEG, PNG, GIF, or WebP images. Videos aren't allowed in the Feed.",
+    };
+  }
+
+  if (file.size > MAX_FEED_IMAGE_SIZE_BYTES) {
+    return {
+      ok: false,
+      error: `Image is ${formatFileSize(file.size)}. Feed images must be 15 MB or smaller.`,
+    };
+  }
+
+  return { ok: true };
+}
+
+/**
+ * Gravity-style hot ranking used by the Feed's "For You" tab:
+ * (likes * 2 + comments * 3 + 1) / Math.pow(hoursSincePosted + 2, 1.5)
+ */
+export function calculateFeedHotScore(
+  post: { created_at: string },
+  likeCount: number,
+  commentCount: number,
+  nowMs: number = Date.now()
+): number {
+  const postedMs = new Date(post.created_at).getTime();
+  const hoursSincePosted = Number.isNaN(postedMs)
+    ? 0
+    : Math.max(0, (nowMs - postedMs) / 3_600_000);
+  return (
+    (likeCount * 2 + commentCount * 3 + 1) /
+    Math.pow(hoursSincePosted + 2, 1.5)
+  );
+}
+
+export function formatRelativeTime(iso: string): string {
+  const date = new Date(iso);
+  const time = date.getTime();
+  if (Number.isNaN(time)) return "";
+
+  const diffMs = Math.max(0, Date.now() - time);
+  const minutes = Math.floor(diffMs / 60_000);
+  if (minutes < 1) return "Just now";
+  if (minutes < 60) return `${minutes}m ago`;
+
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days}d ago`;
+
+  return date.toLocaleDateString([], {
+    month: "short",
+    day: "numeric",
+    year:
+      date.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
+  });
+}

@@ -8,7 +8,7 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from "react";
-import { Camera, Loader2, LogOut, X } from "lucide-react";
+import { Camera, Check, Loader2, LogOut, Palette, Shield, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import type { Profile } from "@/types/chat";
 import {
@@ -19,6 +19,11 @@ import {
   getMediaExtension,
   validateProfileImage,
 } from "@/lib/utils";
+import {
+  getProfileTheme,
+  normalizeProfileTheme,
+  PROFILE_THEMES,
+} from "@/lib/profileThemes";
 import { Avatar } from "./Avatar";
 
 interface ProfileModalProps {
@@ -29,6 +34,7 @@ interface ProfileModalProps {
     display_name: string;
     avatar_color: string;
     bio: string;
+    profile_theme: string;
     avatar_url: string | null;
     banner_url: string | null;
   }) => Promise<string | null>;
@@ -56,6 +62,9 @@ export function ProfileModal({
   const [displayName, setDisplayName] = useState(getDisplayName(profile));
   const [avatarColor, setAvatarColor] = useState(profile.avatar_color);
   const [bio, setBio] = useState(profile.bio?.trim() || "");
+  const [profileTheme, setProfileTheme] = useState(() =>
+    normalizeProfileTheme(profile.profile_theme)
+  );
   const [avatarUrl, setAvatarUrl] = useState<string | null>(
     profile.avatar_url ?? null
   );
@@ -154,6 +163,7 @@ export function ProfileModal({
       display_name: trimmed,
       avatar_color: avatarColor,
       bio: bio.trim(),
+      profile_theme: profileTheme,
       avatar_url: avatarUrl,
       banner_url: bannerUrl,
     });
@@ -168,6 +178,7 @@ export function ProfileModal({
 
   const resolvedCover = coverPreview || bannerUrl;
   const resolvedAvatar = avatarPreview || avatarUrl;
+  const selectedTheme = getProfileTheme(profileTheme);
   const busy = saving || uploadingAvatar || uploadingCover;
 
   return (
@@ -311,10 +322,35 @@ export function ProfileModal({
             )}
           </div>
 
-          <div className="mb-4 rounded-2xl border border-subtle bg-elevated/80 px-3.5 py-2.5">
-            <p className="text-base font-bold text-primary">
-              {displayName || profile.username}
-            </p>
+          <div
+            className="mb-4 rounded-2xl border px-3.5 py-2.5"
+            style={{
+              borderColor: selectedTheme.borderColor,
+              backgroundImage: selectedTheme.cardTint,
+              boxShadow: selectedTheme.rowGlow,
+            }}
+          >
+            <div className="flex flex-wrap items-center gap-1.5">
+              <p className="text-base font-bold text-primary">
+                {displayName || profile.username}
+              </p>
+              {profile.role === "admin" && (
+                <span
+                  className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold"
+                  style={selectedTheme.badge}
+                >
+                  <Shield className="h-2.5 w-2.5" />
+                  Admin
+                </span>
+              )}
+              <span
+                className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold"
+                style={selectedTheme.badge}
+              >
+                <Palette className="h-2.5 w-2.5" />
+                {selectedTheme.name}
+              </span>
+            </div>
             <p className="text-xs text-muted">
               @{profile.username} • {email}
             </p>
@@ -385,6 +421,124 @@ export function ProfileModal({
                   />
                 );
               })}
+            </div>
+          </div>
+
+          <div>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-secondary">
+                Profile Theme
+              </span>
+              <span className="text-[10px] font-medium text-muted">
+                {selectedTheme.name}
+              </span>
+            </div>
+            <p className="mb-2.5 text-[11px] text-faint">
+              Styles the border, gradient tint, and badge accents on your
+              profile card.
+            </p>
+            <div
+              className="grid grid-cols-2 gap-2"
+              role="group"
+              aria-label="Profile card theme"
+            >
+              {PROFILE_THEMES.map((theme) => {
+                const selected = profileTheme === theme.id;
+                return (
+                  <button
+                    key={theme.id}
+                    type="button"
+                    onClick={() => setProfileTheme(theme.id)}
+                    aria-pressed={selected}
+                    aria-label={`${theme.name} profile theme`}
+                    className={`relative overflow-hidden rounded-xl border p-2.5 text-left transition ${
+                      selected
+                        ? "ring-2 ring-accent ring-offset-2 ring-offset-panel"
+                        : "hover:brightness-105"
+                    }`}
+                    style={{
+                      borderColor: selected
+                        ? theme.borderColor
+                        : "var(--border-subtle)",
+                      backgroundImage: theme.cardTint,
+                    }}
+                  >
+                    <span
+                      className="mb-2 block h-6 w-full rounded-lg border border-white/20"
+                      style={{
+                        backgroundImage: theme.swatch,
+                        boxShadow: theme.rowGlow,
+                      }}
+                    />
+                    <span className="flex items-center justify-between gap-1">
+                      <span className="truncate text-[11px] font-semibold text-primary">
+                        {theme.name}
+                      </span>
+                      {selected && (
+                        <Check className="h-3 w-3 shrink-0 text-accent" />
+                      )}
+                    </span>
+                    <span className="mt-0.5 block truncate text-[10px] text-muted">
+                      {theme.tagline}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-3">
+              <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted">
+                Card Preview
+              </p>
+              <div
+                className="relative overflow-hidden rounded-2xl border p-3.5"
+                style={{
+                  borderColor: selectedTheme.borderColor,
+                  backgroundImage: selectedTheme.cardTint,
+                  boxShadow: selectedTheme.cardGlow,
+                }}
+              >
+                <div className="flex items-center gap-2.5">
+                  <Avatar
+                    name={displayName || profile.username}
+                    color={avatarColor}
+                    src={resolvedAvatar}
+                    size="md"
+                    online
+                    showStatus
+                    ringColor="var(--bg-panel)"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="truncate text-sm font-bold text-primary">
+                        {displayName || profile.username}
+                      </p>
+                      {profile.role === "admin" && (
+                        <span
+                          className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold"
+                          style={selectedTheme.badge}
+                        >
+                          <Shield className="h-2.5 w-2.5" />
+                          Admin
+                        </span>
+                      )}
+                      <span
+                        className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold"
+                        style={selectedTheme.badge}
+                      >
+                        <Palette className="h-2.5 w-2.5" />
+                        {selectedTheme.name}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-muted">
+                      @{profile.username}
+                    </p>
+                  </div>
+                </div>
+                <p className="mt-2.5 whitespace-pre-wrap break-words text-xs leading-relaxed text-body">
+                  {bio.trim() || "Your bio will preview here..."}
+                </p>
+              </div>
             </div>
           </div>
 

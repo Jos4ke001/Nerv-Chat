@@ -25,6 +25,18 @@ alter table public.profiles
   add column if not exists bio text,
   add column if not exists status text;
 
+-- 1d. Curated profile card theme — safe to re-run
+alter table public.profiles
+  add column if not exists profile_theme text not null default 'default'
+  check (profile_theme in (
+    'default',
+    'cyber-neon',
+    'sunset-gold',
+    'emerald-matrix',
+    'midnight-indigo',
+    'crimson-eva'
+  ));
+
 -- 2. Text channels table
 create table if not exists public.channels (
   id uuid primary key default gen_random_uuid(),
@@ -502,3 +514,171 @@ begin
     alter publication supabase_realtime add table public.server_settings;
   end if;
 end $$;
+
+-- ============================================================
+-- 10. Social Feed — posts, likes, and comments
+-- ============================================================
+
+create table if not exists public.feed_posts (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  content text not null default '',
+  image_url text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz,
+  constraint feed_posts_content_or_image_check check (
+    char_length(content) <= 2000
+    and (char_length(btrim(content)) > 0 or image_url is not null)
+  )
+);
+
+create index if not exists feed_posts_created_at_idx
+  on public.feed_posts (created_at desc);
+
+create index if not exists feed_posts_user_id_idx
+  on public.feed_posts (user_id);
+
+create table if not exists public.feed_likes (
+  id uuid primary key default gen_random_uuid(),
+  post_id uuid not null references public.feed_posts (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  constraint feed_likes_post_user_unique unique (post_id, user_id)
+);
+
+create index if not exists feed_likes_post_id_idx
+  on public.feed_likes (post_id);
+
+create table if not exists public.feed_comments (
+  id uuid primary key default gen_random_uuid(),
+  post_id uuid not null references public.feed_posts (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  content text not null check (char_length(btrim(content)) between 1 and 1000),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists feed_comments_post_created_at_idx
+  on public.feed_comments (post_id, created_at asc);
+
+-- Include all columns in Realtime DELETE payloads
+alter table public.feed_posts replica identity full;
+alter table public.feed_likes replica identity full;
+alter table public.feed_comments replica identity full;
+
+-- Enable Row Level Security
+alter table public.feed_posts enable row level security;
+alter table public.feed_likes enable row level security;
+alter table public.feed_comments enable row level security;
+
+-- feed_posts policies
+drop policy if exists "Authenticated users can view feed posts" on public.feed_posts;
+create policy "Authenticated users can view feed posts"
+  on public.feed_posts for select
+  to authenticated
+  using (true);
+
+drop policy if exists "Users can create own feed posts" on public.feed_posts;
+create policy "Users can create own feed posts"
+  on public.feed_posts for insert
+  to authenticated
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "Authors can update own feed posts" on public.feed_posts;
+create policy "Authors can update own feed posts"
+  on public.feed_posts for update
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "Authors and admins can delete feed posts" on public.feed_posts;
+create policy "Authors and admins can delete feed posts"
+  on public.feed_posts for delete
+  to authenticated
+  using (
+    (select auth.uid()) = user_id
+    or exists (
+      select 1 from public.profiles p
+      where p.id = (select auth.uid()) and p.role = 'admin'
+    )
+  );
+
+-- feed_likes policies (one like per user per post)
+drop policy if exists "Authenticated users can view feed likes" on public.feed_likes;
+create policy "Authenticated users can view feed likes"
+  on public.feed_likes for select
+  to authenticated
+  using (true);
+
+drop policy if exists "Users can like feed posts" on public.feed_likes;
+create policy "Users can like feed posts"
+  on public.feed_likes for insert
+  to authenticated
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "Users can remove own feed likes" on public.feed_likes;
+create policy "Users can remove own feed likes"
+  on public.feed_likes for delete
+  to authenticated
+  using ((select auth.uid()) = user_id);
+
+-- feed_comments policies
+drop policy if exists "Authenticated users can view feed comments" on public.feed_comments;
+create policy "Authenticated users can view feed comments"
+  on public.feed_comments for select
+  to authenticated
+  using (true);
+
+drop policy if exists "Users can comment on feed posts" on public.feed_comments;
+create policy "Users can comment on feed posts"
+  on public.feed_comments for insert
+  to authenticated
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "Comment authors and admins can delete feed comments" on public.feed_comments;
+create policy "Comment authors and admins can delete feed comments"
+  on public.feed_comments for delete
+  to authenticated
+  using (
+    (select auth.uid()) = user_id
+    or exists (
+      select 1 from public.profiles p
+      where p.id = (select auth.uid()) and p.role = 'admin'
+    )
+  );
+
+-- Realtime for live feed posts, likes, and comments
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'feed_posts'
+  ) then
+    alter publication supabase_realtime add table public.feed_posts;
+  end if;
+
+  if not exists (
+    select 1
+    from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'feed_likes'
+  ) then
+    alter publication supabase_realtime add table public.feed_likes;
+  end if;
+
+  if not exists (
+    select 1
+    from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'feed_comments'
+  ) then
+    alter publication supabase_realtime add table public.feed_comments;
+  end if;
+end $$;
+
+-- Feed images upload to the existing 'chat-media' bucket under <uid>/feed/...
+-- Client validation enforces JPEG/PNG/GIF/WebP only and a 15 MB max size.

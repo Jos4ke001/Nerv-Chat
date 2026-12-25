@@ -31,6 +31,7 @@ import {
   Menu,
   MessageCircle,
   MoreHorizontal,
+  Newspaper,
   Paintbrush,
   Paperclip,
   Pencil,
@@ -47,6 +48,7 @@ import {
   X,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { getProfileTheme } from "@/lib/profileThemes";
 import type {
   Channel,
   ChatMessage,
@@ -74,6 +76,7 @@ import {
 } from "@/lib/utils";
 import { Avatar } from "./Avatar";
 import { CreateChannelModal } from "./CreateChannelModal";
+import { FeedView } from "./FeedView";
 import { RoomInfoSheet } from "./RoomInfoSheet";
 import { MemberProfileCard } from "./MemberProfileCard";
 import { ProfileModal } from "./ProfileModal";
@@ -147,6 +150,7 @@ export function ChatWorkspace({
   const supabase = useMemo(() => createClient(), []);
   const profile = initialProfile;
 
+  const [viewMode, setViewMode] = useState<"chat" | "feed">("chat");
   const [profiles, setProfiles] = useState<Profile[]>([initialProfile]);
   const [channels, setChannels] = useState<Channel[]>([]);
   const [activeChannelId, setActiveChannelId] = useState<string | null>(null);
@@ -1318,6 +1322,7 @@ export function ChatWorkspace({
       );
       if (created.type !== "voice") {
         setActiveChannelId(created.id);
+        setViewMode("chat");
       }
       setMobileSidebarOpen(false);
       showToast(
@@ -1335,6 +1340,7 @@ export function ChatWorkspace({
     display_name: string;
     avatar_color: string;
     bio: string;
+    profile_theme: string;
     avatar_url: string | null;
     banner_url: string | null;
   }): Promise<string | null> => {
@@ -1344,6 +1350,7 @@ export function ChatWorkspace({
         display_name: updates.display_name,
         avatar_color: updates.avatar_color,
         bio: updates.bio || null,
+        profile_theme: updates.profile_theme,
         avatar_url: updates.avatar_url,
         banner_url: updates.banner_url,
       })
@@ -2057,6 +2064,7 @@ export function ChatWorkspace({
       });
     }
     setActiveChannelId(id);
+    setViewMode("chat");
     setMobileSidebarOpen(false);
     setTimeout(() => composerRef.current?.focus(), 60);
   };
@@ -2064,6 +2072,7 @@ export function ChatWorkspace({
   // Joining a voice channel never changes the active text channel
   const handleJoinVoiceChannel = (id: string) => {
     setActiveVoiceChannelId(id);
+    setViewMode("chat");
     setMobileSidebarOpen(false);
   };
 
@@ -2071,7 +2080,7 @@ export function ChatWorkspace({
     const isVoice = ch.type === "voice";
     const isActive = isVoice
       ? ch.id === activeVoiceChannelId
-      : ch.id === activeChannelId;
+      : viewMode === "chat" && ch.id === activeChannelId;
     const hasUnread = !isVoice && unreadChannels.has(ch.id);
     const ChannelIcon = isVoice ? Volume2 : Hash;
     const isRenaming = renamingChannelId === ch.id;
@@ -2257,20 +2266,31 @@ export function ChatWorkspace({
     const isSelf = member.id === profile.id;
     const displayName = getDisplayName(member);
     const bioText = member.bio?.trim() || member.status?.trim() || "";
+    const theme = getProfileTheme(member.profile_theme);
+    const isThemed = theme.id !== "default";
 
     return (
       <div
         key={member.id}
         data-member-menu={isMenuOpen ? "true" : undefined}
         className={`group relative flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 transition ${
-          isMenuOpen ? "z-50" : ""
-        } ${
+          isThemed ? "border" : ""
+        } ${isMenuOpen ? "z-50" : ""} ${
           isOnline
             ? "hover:bg-hover"
             : isMenuOpen
               ? "bg-hover opacity-100"
               : "opacity-55 hover:bg-hover hover:opacity-80"
         }`}
+        style={
+          isThemed
+            ? {
+                borderColor: theme.borderColor,
+                backgroundImage: theme.cardTint,
+                boxShadow: theme.rowGlow,
+              }
+            : undefined
+        }
       >
         <button
           type="button"
@@ -2304,7 +2324,8 @@ export function ChatWorkspace({
               {member.role === "admin" && (
                 <span
                   title="Admin"
-                  className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-accent/25 bg-active px-1.5 py-0.5 text-[9px] font-semibold text-accent"
+                  className="inline-flex shrink-0 items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[9px] font-semibold"
+                  style={theme.badge}
                 >
                   <Shield className="h-2.5 w-2.5" />
                   Admin
@@ -2465,6 +2486,58 @@ export function ChatWorkspace({
             className="rounded-full p-1.5 text-muted transition hover:bg-hover-strong hover:text-primary md:hidden"
           >
             <X className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+
+      {/* Chat / Feed Mode Switcher Pill */}
+      <div className="shrink-0 px-3 pt-3">
+        <div
+          role="tablist"
+          aria-label="Workspace mode"
+          className="relative grid grid-cols-2 rounded-full border border-subtle bg-elevated p-1"
+        >
+          <span
+            aria-hidden="true"
+            className={`pointer-events-none absolute bottom-1 left-1 top-1 w-[calc(50%-0.25rem)] rounded-full bg-accent shadow-md shadow-accent/25 transition-transform duration-200 ease-out dark:bg-gradient-to-b dark:from-accent dark:to-accent-deep ${
+              viewMode === "feed" ? "translate-x-full" : "translate-x-0"
+            }`}
+          />
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === "chat"}
+            onClick={() => {
+              setViewMode("chat");
+              setMobileSidebarOpen(false);
+            }}
+            className={`relative z-10 flex items-center justify-center gap-1.5 rounded-full py-1.5 text-xs font-semibold transition-colors ${
+              viewMode === "chat"
+                ? "text-white"
+                : "text-secondary hover:text-primary"
+            }`}
+          >
+            <MessageCircle className="h-3.5 w-3.5" />
+            Chat
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === "feed"}
+            onClick={() => {
+              setViewMode("feed");
+              setMobileSidebarOpen(false);
+              setRoomInfoOpen(false);
+              setSelectedProfileMember(null);
+            }}
+            className={`relative z-10 flex items-center justify-center gap-1.5 rounded-full py-1.5 text-xs font-semibold transition-colors ${
+              viewMode === "feed"
+                ? "text-white"
+                : "text-secondary hover:text-primary"
+            }`}
+          >
+            <Newspaper className="h-3.5 w-3.5" />
+            Feed
           </button>
         </div>
       </div>
@@ -2860,14 +2933,18 @@ export function ChatWorkspace({
         {sidebarContent}
       </div>
 
-      {/* Right Column: Spacious Centered Chat Area */}
-      <main
-        onDragEnter={handleDragEnter}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
-        className="relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-subtle bg-chat"
-      >
+      {/* Right Column: Spacious Centered Chat / Feed Area */}
+      <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-subtle bg-chat">
+        {/* Chat View (kept mounted so scroll position and drafts survive mode switches) */}
+        <div
+          onDragEnter={handleDragEnter}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+          className={`relative min-h-0 flex-1 flex-col overflow-hidden ${
+            viewMode === "chat" ? "flex" : "hidden"
+          }`}
+        >
         {/* Drag-and-drop overlay */}
         {isDraggingOver && (
           <div className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center bg-chat/80 p-6 backdrop-blur-sm">
@@ -3892,6 +3969,22 @@ export function ChatWorkspace({
               </button>
             </form>
           </div>
+        </div>
+        </div>
+
+        {/* Feed View */}
+        <div
+          className={`relative min-h-0 flex-1 flex-col overflow-hidden ${
+            viewMode === "feed" ? "flex" : "hidden"
+          }`}
+        >
+          <FeedView
+            profile={profile}
+            profileMap={profileMap}
+            isAdmin={isAdmin}
+            showToast={showToast}
+            onOpenMobileMenu={() => setMobileSidebarOpen(true)}
+          />
         </div>
       </main>
 

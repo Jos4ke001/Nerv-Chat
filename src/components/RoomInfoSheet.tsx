@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import type { Profile } from "@/types/chat";
 import { getCoverGradient, getDisplayName } from "@/lib/utils";
+import { getProfileTheme } from "@/lib/profileThemes";
 import { Avatar } from "./Avatar";
 
 interface RoomInfoSheetProps {
@@ -104,16 +105,28 @@ export function RoomInfoSheet({
     const subtext = voiceChannelName
       ? `In ${voiceChannelName}`
       : bioText || (isOnline ? "Active now" : `@${member.username}`);
+    const theme = getProfileTheme(member.profile_theme);
+    const isThemed = theme.id !== "default";
 
     return (
       <div
         key={member.id}
         data-room-info-menu={isMenuOpen ? "true" : undefined}
         className={`group relative flex items-center gap-1 rounded-2xl transition ${
+          isThemed ? "border" : ""
+        } ${
           isSelected
             ? "bg-hover-strong ring-1 ring-accent/35"
             : "hover:bg-hover"
         } ${isOnline ? "" : "opacity-65 hover:opacity-100"}`}
+        style={
+          isThemed
+            ? {
+                borderColor: theme.borderColor,
+                backgroundImage: theme.cardTint,
+              }
+            : undefined
+        }
       >
         <button
           type="button"
@@ -131,7 +144,7 @@ export function RoomInfoSheet({
             size="md"
             online={isOnline}
             showStatus
-            ringColor="var(--bg-panel)"
+            ringColor={isThemed ? theme.borderColor : "var(--bg-panel)"}
           />
           <div className="min-w-0 flex-1 leading-tight">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -144,10 +157,23 @@ export function RoomInfoSheet({
                 </span>
               )}
               {isMemberAdmin && (
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-accent/25 bg-active px-2 py-0.5 text-[10px] font-medium text-accent">
+                <span
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium"
+                  style={theme.badge}
+                >
                   <Shield className="h-2.5 w-2.5" />
                   Admin
                 </span>
+              )}
+              {isThemed && (
+                <span
+                  title={`${theme.name} profile theme`}
+                  className="h-1.5 w-1.5 shrink-0 rounded-full"
+                  style={{
+                    backgroundColor: theme.accentColor,
+                    boxShadow: `0 0 8px ${theme.accentColor}`,
+                  }}
+                />
               )}
             </div>
             <p
