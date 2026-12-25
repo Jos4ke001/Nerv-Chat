@@ -57,6 +57,10 @@ alter table public.channels
   add column if not exists background_url text,
   add column if not exists accent_color text;
 
+-- 2d. Channel group ordering position (lower appears first) — safe to re-run
+alter table public.channels
+  add column if not exists position integer not null default 10;
+
 -- 3. Messages table
 create table if not exists public.messages (
   id uuid primary key default gen_random_uuid(),

@@ -16,6 +16,7 @@ import {
 } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import {
+  ArrowDown,
   ArrowUp,
   Check,
   ChevronDown,
@@ -97,6 +98,51 @@ interface ChatWorkspaceProps {
 }
 
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
+const DEFAULT_CHANNEL_POSITION = 10;
+const GROUP_POSITION_STEP = 10;
+
+function getChannelPosition(channel: Channel): number {
+  const position = channel.position;
+  return typeof position === "number" && Number.isFinite(position)
+    ? position
+    : DEFAULT_CHANNEL_POSITION;
+}
+
+function getGroupPosition(list: Channel[]): number {
+  if (list.length === 0) return DEFAULT_CHANNEL_POSITION;
+  let min = getChannelPosition(list[0]);
+  for (let i = 1; i < list.length; i += 1) {
+    min = Math.min(min, getChannelPosition(list[i]));
+  }
+  return min;
+}
+
+function groupTextChannels(channels: Channel[]): Array<[string, Channel[]]> {
+  const groups = new Map<string, Channel[]>();
+  for (const channel of channels) {
+    if (channel.type === "voice") continue;
+    const category = channel.category || "ROOMS";
+    const list = groups.get(category);
+    if (list) list.push(channel);
+    else groups.set(category, [channel]);
+  }
+
+  return Array.from(groups.entries())
+    .map(([category, list]): [string, Channel[]] => [
+      category,
+      [...list].sort(
+        (a, b) =>
+          getChannelPosition(a) - getChannelPosition(b) ||
+          (a.created_at ?? "").localeCompare(b.created_at ?? "") ||
+          a.name.localeCompare(b.name)
+      ),
+    ])
+    .sort(
+      ([categoryA, listA], [categoryB, listB]) =>
+        getGroupPosition(listA) - getGroupPosition(listB) ||
+        categoryA.localeCompare(categoryB)
+    );
+}
 
 function subscribeStandalone(callback: () => void) {
   const mql = window.matchMedia("(display-mode: standalone)");
@@ -240,6 +286,7 @@ export function ChatWorkspace({
   const [savingCategoryRename, setSavingCategoryRename] = useState(false);
   const [categoryToDelete, setCategoryToDelete] = useState<string | null>(null);
   const [deletingCategory, setDeletingCategory] = useState(false);
+  const [movingCategory, setMovingCategory] = useState<string | null>(null);
 
   // Admin: member management
   const [openMemberMenuId, setOpenMemberMenuId] = useState<string | null>(null);
@@ -482,6 +529,7 @@ export function ChatWorkspace({
         supabase
           .from("channels")
           .select("*")
+          .order("position", { ascending: true })
           .order("category", { ascending: true })
           .order("created_at", { ascending: true }),
         supabase
@@ -521,10 +569,9 @@ export function ChatWorkspace({
       } else if (channelsRes.data) {
         const list = channelsRes.data as Channel[];
         setChannels(list);
-        const textChannels = list.filter((c) => c.type !== "voice");
-        if (textChannels.length > 0) {
-          const general = textChannels.find((c) => c.name === "general");
-          setActiveChannelId((prev) => prev ?? (general ?? textChannels[0]).id);
+        const firstTextChannel = groupTextChannels(list)[0]?.[1][0];
+        if (firstTextChannel) {
+          setActiveChannelId((prev) => prev ?? firstTextChannel.id);
         }
       }
 
@@ -1297,12 +1344,23 @@ export function ChatWorkspace({
     category: string;
     type: "text" | "voice";
   }): Promise<string | null> => {
+    const categoryChannels = channels.filter(
+      (c) => c.type !== "voice" && (c.category || "ROOMS") === input.category
+    );
+    const groupPosition =
+      input.type === "voice"
+        ? DEFAULT_CHANNEL_POSITION
+        : categoryChannels.length > 0
+          ? getGroupPosition(categoryChannels)
+          : DEFAULT_CHANNEL_POSITION;
+
     const { data, error } = await supabase
       .from("channels")
       .insert({
         name: input.name,
         topic: input.topic || null,
         category: input.category,
+        position: groupPosition,
         type: input.type,
         created_by: profile.id,
       })
@@ -1955,20 +2013,12 @@ export function ChatWorkspace({
 
   // Grouped text channels by category, and separate voice channels
   const { groupedTextChannels, voiceChannels } = useMemo(() => {
-    const groups = new Map<string, Channel[]>();
     const voice: Channel[] = [];
     for (const ch of channels) {
-      if (ch.type === "voice") {
-        voice.push(ch);
-        continue;
-      }
-      const cat = ch.category || "ROOMS";
-      const arr = groups.get(cat) ?? [];
-      arr.push(ch);
-      groups.set(cat, arr);
+      if (ch.type === "voice") voice.push(ch);
     }
     return {
-      groupedTextChannels: Array.from(groups.entries()),
+      groupedTextChannels: groupTextChannels(channels),
       voiceChannels: voice,
     };
   }, [channels]);
@@ -1987,6 +2037,80 @@ export function ChatWorkspace({
     () => channels.find((c) => c.id === activeVoiceChannelId) ?? null,
     [channels, activeVoiceChannelId]
   );
+
+  // Admin: Move a category group up or down by swapping positions in Supabase
+  const handleMoveCategory = async (
+    category: string,
+    direction: "up" | "down"
+  ) => {
+    if (!isAdmin || movingCategory) return;
+    const ordered = groupedTextChannels;
+    const index = ordered.findIndex(([name]) => name === category);
+    if (index === -1) return;
+
+    const targetIndex = direction === "up" ? index - 1 : index + 1;
+    if (targetIndex < 0 || targetIndex >= ordered.length) return;
+
+    const currentPositions = ordered.map(([, list]) => getGroupPosition(list));
+    const hasTies = currentPositions.some(
+      (position, i) => i > 0 && position === currentPositions[i - 1]
+    );
+    const basePositions = hasTies
+      ? ordered.map((_, i) => (i + 1) * GROUP_POSITION_STEP)
+      : currentPositions;
+
+    const nextPositions = [...basePositions];
+    nextPositions[index] = basePositions[targetIndex];
+    nextPositions[targetIndex] = basePositions[index];
+
+    const changes = ordered
+      .map(([name, list], i) => ({
+        category: name,
+        list,
+        position: nextPositions[i],
+      }))
+      .filter(({ list, position }) =>
+        list.some((channel) => getChannelPosition(channel) !== position)
+      );
+
+    if (changes.length === 0) return;
+
+    setMovingCategory(category);
+    const results = await Promise.all(
+      changes.map((change) =>
+        supabase
+          .from("channels")
+          .update({ position: change.position })
+          .in(
+            "id",
+            change.list.map((channel) => channel.id)
+          )
+      )
+    );
+    setMovingCategory(null);
+
+    const failed = results.find((result) => result.error);
+    if (failed?.error) {
+      showToast(`Could not reorder groups: ${failed.error.message}`, "error");
+      return;
+    }
+
+    const nextPositionByCategory = new Map(
+      ordered.map(([name], i) => [name, nextPositions[i]])
+    );
+    setChannels((prev) =>
+      prev.map((channel) => {
+        if (channel.type === "voice") return channel;
+        const position = nextPositionByCategory.get(
+          channel.category || "ROOMS"
+        );
+        if (position === undefined || getChannelPosition(channel) === position) {
+          return channel;
+        }
+        return { ...channel, position };
+      })
+    );
+  };
 
   // Member lists split by online status
   const { onlineMembers, offlineMembers } = useMemo(() => {
@@ -2634,7 +2758,7 @@ export function ChatWorkspace({
                 </div>
               ) : (
                 <>
-                  {groupedTextChannels.map(([category, list]) => {
+                  {groupedTextChannels.map(([category, list], groupIndex) => {
                     const collapsed = collapsedCategories.has(category);
                     const isRenamingCategory = renamingCategoryName === category;
                     const isHangout = category.toUpperCase() === "HANGOUT";
@@ -2704,6 +2828,44 @@ export function ChatWorkspace({
                                 <span className="truncate">{category}</span>
                               </button>
                               <div className="flex shrink-0 items-center gap-0.5">
+                                {isAdmin && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        void handleMoveCategory(category, "up")
+                                      }
+                                      disabled={
+                                        groupIndex === 0 ||
+                                        movingCategory !== null
+                                      }
+                                      title={`Move ${category} up`}
+                                      aria-label={`Move group ${category} up`}
+                                      className="rounded-full p-0.5 text-faint transition hover:bg-hover-strong hover:text-primary disabled:cursor-not-allowed disabled:opacity-25 disabled:hover:bg-transparent disabled:hover:text-faint"
+                                    >
+                                      <ArrowUp className="h-3 w-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        void handleMoveCategory(
+                                          category,
+                                          "down"
+                                        )
+                                      }
+                                      disabled={
+                                        groupIndex ===
+                                          groupedTextChannels.length - 1 ||
+                                        movingCategory !== null
+                                      }
+                                      title={`Move ${category} down`}
+                                      aria-label={`Move group ${category} down`}
+                                      className="rounded-full p-0.5 text-faint transition hover:bg-hover-strong hover:text-primary disabled:cursor-not-allowed disabled:opacity-25 disabled:hover:bg-transparent disabled:hover:text-faint"
+                                    >
+                                      <ArrowDown className="h-3 w-3" />
+                                    </button>
+                                  </>
+                                )}
                                 {isAdmin && (
                                   <div className="hidden items-center gap-0.5 group-hover/category:flex group-focus-within/category:flex">
                                     <button

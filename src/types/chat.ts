@@ -24,6 +24,7 @@ export interface Channel {
   name: string;
   topic: string | null;
   category: string;
+  position: number;
   type: "text" | "voice";
   created_by: string | null;
   created_at: string;
