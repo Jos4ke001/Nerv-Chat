@@ -338,8 +338,8 @@ export function ServerSettingsModal({
           </div>
 
           <p className="text-[10px] leading-relaxed text-faint">
-            Icons and banners are uploaded to the chat-media bucket. JPEG, PNG,
-            GIF, or WebP up to 50 MB.
+            Icons and banners are uploaded to the chat-media bucket. GIFs up to
+            7 MB, or JPEG, PNG, and WebP up to 6 MB.
           </p>
 
           {error && (

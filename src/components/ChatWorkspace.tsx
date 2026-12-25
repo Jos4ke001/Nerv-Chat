@@ -76,7 +76,7 @@ import {
   slugifyChannelName,
   TAPBACK_EMOJIS,
   validateMediaFile,
-  validateProfileImage,
+  validateWallpaperImage,
   type MediaAttachmentType,
 } from "@/lib/utils";
 import { Avatar } from "./Avatar";
@@ -2027,7 +2027,7 @@ export function ChatWorkspace({
     e.target.value = "";
     if (!file || !activeChannelId || uploadingWallpaper) return;
 
-    const validation = validateProfileImage(file);
+    const validation = validateWallpaperImage(file);
     if (!validation.ok) {
       showToast(validation.error, "error");
       return;

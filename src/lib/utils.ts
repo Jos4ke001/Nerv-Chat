@@ -171,7 +171,39 @@ export function getCoverGradient(color: string): string {
   return `linear-gradient(135deg, rgba(${r}, ${g}, ${b}, 0.45) 0%, rgba(${r}, ${g}, ${b}, 0.16) 55%, rgba(13, 13, 15, 0.72) 100%)`;
 }
 
+/** Tiered caps for profile avatars/covers and server icons/banners. */
+export const MAX_ANIMATED_GIF_SIZE_BYTES = 7 * 1024 * 1024; // 7 MB
+export const MAX_STATIC_IMAGE_SIZE_BYTES = 6 * 1024 * 1024; // 6 MB
+
 export function validateProfileImage(
+  file: File
+): { ok: true } | { ok: false; error: string } {
+  if (!(ALLOWED_IMAGE_TYPES as readonly string[]).includes(file.type)) {
+    return {
+      ok: false,
+      error: "Choose a JPEG, PNG, GIF, or WebP image.",
+    };
+  }
+
+  const isGif = file.type === "image/gif";
+  const maxBytes = isGif
+    ? MAX_ANIMATED_GIF_SIZE_BYTES
+    : MAX_STATIC_IMAGE_SIZE_BYTES;
+
+  if (file.size > maxBytes) {
+    return {
+      ok: false,
+      error: isGif
+        ? `GIF is ${formatFileSize(file.size)}. Animated GIFs can be up to 7 MB.`
+        : `Image is ${formatFileSize(file.size)}. JPEG, PNG, and WebP images can be up to 6 MB.`,
+    };
+  }
+
+  return { ok: true };
+}
+
+/** Chat wallpaper images keep the standard 20 MB media cap. */
+export function validateWallpaperImage(
   file: File
 ): { ok: true } | { ok: false; error: string } {
   if (!(ALLOWED_IMAGE_TYPES as readonly string[]).includes(file.type)) {
