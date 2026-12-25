@@ -756,6 +756,7 @@ export function ChatWorkspace({
               username: latest.username ?? "",
               display_name: latest.display_name ?? "",
               avatar_color: latest.avatar_color ?? "#0A84FF",
+              avatar_url: latest.avatar_url ?? null,
               online_at: latest.online_at ?? "",
               voice_channel_id: voiceChannelId,
             });
@@ -1056,6 +1057,7 @@ export function ChatWorkspace({
             username: currentProfile.username,
             display_name: getDisplayName(currentProfile),
             avatar_color: currentProfile.avatar_color,
+            avatar_url: currentProfile.avatar_url ?? null,
             online_at: new Date().toISOString(),
             voice_channel_id: activeVoiceChannelIdRef.current,
           });
@@ -1077,6 +1079,7 @@ export function ChatWorkspace({
       username: profile.username,
       display_name: getDisplayName(profile),
       avatar_color: profile.avatar_color,
+      avatar_url: profile.avatar_url ?? null,
       online_at: new Date().toISOString(),
       voice_channel_id: activeVoiceChannelId,
     });
@@ -2365,7 +2368,7 @@ export function ChatWorkspace({
                   <Avatar
                     name={memberName}
                     color={memberColor}
-                    src={memberProfile?.avatar_url}
+                    src={memberProfile?.avatar_url ?? member.avatar_url ?? null}
                     size="xs"
                   />
                   <span className="truncate">
@@ -3019,6 +3022,7 @@ export function ChatWorkspace({
           key={activeVoiceChannel.id}
           channelId={activeVoiceChannel.id}
           channelName={activeVoiceChannel.name}
+          profiles={profiles}
           onLeave={() => setActiveVoiceChannelId(null)}
         />
       )}

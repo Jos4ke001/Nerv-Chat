@@ -89,6 +89,7 @@ export interface PresenceMember {
   username: string;
   display_name: string;
   avatar_color: string;
+  avatar_url?: string | null;
   online_at: string;
   voice_channel_id?: string | null;
 }

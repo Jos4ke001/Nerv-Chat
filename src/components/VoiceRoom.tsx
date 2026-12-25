@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   LiveKitRoom,
   RoomAudioRenderer,
@@ -12,11 +12,13 @@ import {
 import { ConnectionState, type Participant } from "livekit-client";
 import { Loader2, Mic, MicOff, PhoneOff, Volume2 } from "lucide-react";
 import { AVATAR_COLORS } from "@/lib/utils";
+import type { Profile } from "@/types/chat";
 import { Avatar } from "./Avatar";
 
 interface VoiceRoomProps {
   channelId: string;
   channelName: string;
+  profiles: Profile[];
   onLeave: () => void;
 }
 
@@ -43,7 +45,12 @@ function LeaveButton({ onLeave }: { onLeave: () => void }) {
   );
 }
 
-export function VoiceRoom({ channelId, channelName, onLeave }: VoiceRoomProps) {
+export function VoiceRoom({
+  channelId,
+  channelName,
+  profiles,
+  onLeave,
+}: VoiceRoomProps) {
   const [token, setToken] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -118,19 +125,30 @@ export function VoiceRoom({ channelId, channelName, onLeave }: VoiceRoomProps) {
       onDisconnected={onLeave}
     >
       <RoomAudioRenderer />
-      <VoiceBar channelName={channelName} onLeave={onLeave} />
+      <VoiceBar
+        channelName={channelName}
+        profiles={profiles}
+        onLeave={onLeave}
+      />
     </LiveKitRoom>
   );
 }
 
 function VoiceBar({
   channelName,
+  profiles,
   onLeave,
 }: {
   channelName: string;
+  profiles: Profile[];
   onLeave: () => void;
 }) {
   const room = useRoomContext();
+  const profileById = useMemo(() => {
+    const map = new Map<string, Profile>();
+    for (const p of profiles) map.set(p.id, p);
+    return map;
+  }, [profiles]);
   const participants = useParticipants();
   const { isMicrophoneEnabled, localParticipant } = useLocalParticipant();
 
@@ -206,6 +224,7 @@ function VoiceBar({
             <ParticipantChip
               key={participant.identity}
               participant={participant}
+              memberProfile={profileById.get(participant.identity)}
               isSelf={participant.identity === localParticipant.identity}
             />
           ))}
@@ -217,9 +236,11 @@ function VoiceBar({
 
 function ParticipantChip({
   participant,
+  memberProfile,
   isSelf,
 }: {
   participant: Participant;
+  memberProfile?: Profile;
   isSelf: boolean;
 }) {
   const isSpeaking = useIsSpeaking(participant);
@@ -234,7 +255,8 @@ function ParticipantChip({
       >
         <Avatar
           name={name}
-          color={colorForIdentity(participant.identity)}
+          color={memberProfile?.avatar_color || colorForIdentity(participant.identity)}
+          src={memberProfile?.avatar_url}
           size="xs"
         />
       </span>
