@@ -13,6 +13,7 @@ import { createClient } from "@/lib/supabase/client";
 import type { ServerSettings } from "@/types/chat";
 import {
   ACCEPT_IMAGE_STRING,
+  compressImageToWebp,
   getCoverGradient,
   getMediaExtension,
   validateProfileImage,
@@ -98,13 +99,14 @@ export function ServerSettingsModal({
     setUploading(true);
 
     // Storage RLS requires the first folder segment to be the uploader's auth.uid().
-    const ext = getMediaExtension(file);
+    const uploadFile = await compressImageToWebp(file);
+    const ext = getMediaExtension(uploadFile);
     const path = `${adminId}/server/${kind}/${uniqueImageName()}.${ext}`;
 
     const { error: uploadError } = await supabase.storage
       .from("chat-media")
-      .upload(path, file, {
-        contentType: file.type,
+      .upload(path, uploadFile, {
+        contentType: uploadFile.type || file.type,
         cacheControl: "3600",
         upsert: false,
       });
@@ -190,6 +192,7 @@ export function ServerSettingsModal({
             <img
               src={resolvedBanner}
               alt="Server cover banner preview"
+              loading="lazy"
               className="absolute inset-0 h-full w-full object-cover"
             />
           )}
@@ -261,6 +264,7 @@ export function ServerSettingsModal({
                   <img
                     src={resolvedAvatar}
                     alt="Server icon preview"
+                    loading="lazy"
                     className="h-full w-full object-cover"
                   />
                 ) : (

@@ -130,7 +130,7 @@ export function getDisplayName(
   return profile.display_name?.trim() || profile.username?.trim() || "Friend";
 }
 
-export const MAX_MEDIA_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB
+export const MAX_MEDIA_SIZE_BYTES = 20 * 1024 * 1024; // 20 MB
 
 export const ALLOWED_MEDIA_TYPES = [
   "image/jpeg",
@@ -184,7 +184,7 @@ export function validateProfileImage(
   if (file.size > MAX_MEDIA_SIZE_BYTES) {
     return {
       ok: false,
-      error: `Image is ${formatFileSize(file.size)}. Maximum allowed size is 50 MB.`,
+      error: `Image is ${formatFileSize(file.size)}. Maximum allowed size is 20 MB.`,
     };
   }
 
@@ -234,7 +234,7 @@ export function validateMediaFile(
   if (file.size > MAX_MEDIA_SIZE_BYTES) {
     return {
       ok: false,
-      error: `File is ${formatFileSize(file.size)}. Maximum allowed size is 50 MB.`,
+      error: `File is ${formatFileSize(file.size)}. Maximum allowed size is 20 MB.`,
     };
   }
 
@@ -242,6 +242,106 @@ export function validateMediaFile(
     ok: true,
     type: file.type.startsWith("video/") ? "video" : "image",
   };
+}
+
+/**
+ * Still image types that are safe to re-encode as WebP. Animated GIFs and
+ * videos are intentionally excluded so we never flatten animation or motion.
+ */
+const COMPRESSIBLE_IMAGE_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+]);
+
+const MAX_COMPRESSED_IMAGE_DIMENSION = 1920;
+const WEBP_EXPORT_QUALITY = 0.82;
+
+async function decodeImageForCanvas(file: File): Promise<{
+  source: CanvasImageSource;
+  width: number;
+  height: number;
+  cleanup: () => void;
+}> {
+  if (typeof createImageBitmap === "function") {
+    const bitmap = await createImageBitmap(file);
+    return {
+      source: bitmap,
+      width: bitmap.width,
+      height: bitmap.height,
+      cleanup: () => bitmap.close(),
+    };
+  }
+
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.decoding = "async";
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve();
+      image.onerror = () => reject(new Error("Could not decode image"));
+      image.src = url;
+    });
+    return {
+      source: image,
+      width: image.naturalWidth,
+      height: image.naturalHeight,
+      cleanup: () => URL.revokeObjectURL(url),
+    };
+  } catch (error) {
+    URL.revokeObjectURL(url);
+    throw error;
+  }
+}
+
+/**
+ * Downscale a static image (JPEG, PNG, or WebP) to fit within 1920x1920 using
+ * an off-DOM canvas and re-encode it as WebP at 0.82 quality. GIFs, videos,
+ * and unsupported types are returned untouched. Any decoding/encoding failure
+ * falls back to the original file so uploads are never blocked.
+ */
+export async function compressImageToWebp(file: File): Promise<File> {
+  if (!COMPRESSIBLE_IMAGE_TYPES.has(file.type)) return file;
+  if (typeof document === "undefined") return file;
+
+  try {
+    const decoded = await decodeImageForCanvas(file);
+    try {
+      if (!decoded.width || !decoded.height) return file;
+
+      const scale = Math.min(
+        1,
+        MAX_COMPRESSED_IMAGE_DIMENSION / decoded.width,
+        MAX_COMPRESSED_IMAGE_DIMENSION / decoded.height
+      );
+      const width = Math.max(1, Math.round(decoded.width * scale));
+      const height = Math.max(1, Math.round(decoded.height * scale));
+
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return file;
+      ctx.drawImage(decoded.source, 0, 0, width, height);
+
+      const blob = await new Promise<Blob | null>((resolve) => {
+        canvas.toBlob(resolve, "image/webp", WEBP_EXPORT_QUALITY);
+      });
+      if (!blob || blob.type !== "image/webp") return file;
+
+      const baseName =
+        file.name.replace(/\.[^.]+$/, "").trim() || "image";
+      return new File([blob], `${baseName}.webp`, {
+        type: "image/webp",
+        lastModified: file.lastModified,
+      });
+    } finally {
+      decoded.cleanup();
+    }
+  } catch {
+    return file;
+  }
 }
 
 /** Feed posts accept still images / GIFs only (no videos) and cap uploads at 15 MB. */

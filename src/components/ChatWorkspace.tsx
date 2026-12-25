@@ -64,6 +64,7 @@ import {
   ACCEPT_IMAGE_STRING,
   ACCEPT_MEDIA_STRING,
   CHAT_BUBBLE_COLORS,
+  compressImageToWebp,
   formatCompactTime,
   formatDateDivider,
   formatFileSize,
@@ -1284,7 +1285,8 @@ export function ChatWorkspace({
 
     if (attachment) {
       setUploadingMedia(true);
-      const ext = getMediaExtension(attachment.file);
+      const uploadFile = await compressImageToWebp(attachment.file);
+      const ext = getMediaExtension(uploadFile);
       const uniqueId =
         typeof crypto !== "undefined" && "randomUUID" in crypto
           ? crypto.randomUUID()
@@ -1293,8 +1295,8 @@ export function ChatWorkspace({
 
       const { error: uploadError } = await supabase.storage
         .from("chat-media")
-        .upload(uploadedPath, attachment.file, {
-          contentType: attachment.file.type,
+        .upload(uploadedPath, uploadFile, {
+          contentType: uploadFile.type || attachment.file.type,
           cacheControl: "3600",
           upsert: false,
         });
@@ -2032,18 +2034,19 @@ export function ChatWorkspace({
     }
 
     setUploadingWallpaper(true);
+    const uploadFile = await compressImageToWebp(file);
     const uniqueId =
       typeof crypto !== "undefined" && "randomUUID" in crypto
         ? crypto.randomUUID()
         : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
     const path = `${profile.id}/wallpaper/${activeChannelId}/${uniqueId}.${getMediaExtension(
-      file
+      uploadFile
     )}`;
 
     const { error: uploadError } = await supabase.storage
       .from("chat-media")
-      .upload(path, file, {
-        contentType: file.type,
+      .upload(path, uploadFile, {
+        contentType: uploadFile.type || file.type,
         cacheControl: "3600",
         upsert: false,
       });
@@ -2730,6 +2733,7 @@ export function ChatWorkspace({
             <img
               src={serverSettings.avatar_url}
               alt={`${serverName} icon`}
+              loading="lazy"
               className="h-8 w-8 shrink-0 rounded-full object-cover shadow-md ring-1 ring-accent/30"
             />
           ) : (
@@ -3400,6 +3404,7 @@ export function ChatWorkspace({
                           <img
                             src={activeChannel.background_url}
                             alt="Current chat wallpaper"
+                            loading="lazy"
                             className="h-10 w-14 shrink-0 rounded-lg object-cover"
                           />
                           <div className="min-w-0 flex-1">
@@ -3817,7 +3822,7 @@ export function ChatWorkspace({
                                       style={
                                         bubbleAccent && !mediaOnly ? { backgroundColor: bubbleAccent, color: bubbleTextColor } : undefined
                                       }
-                                      className={`overflow-hidden shadow-sm ${
+                                      className={`overflow-hidden shadow-[0_2px_12px_rgba(0,0,0,0.22)] ring-1 ring-black/10 dark:ring-white/10 ${
                                         mediaOnly ? "p-0 bg-transparent dark:bg-none"
                                           : hasMedia
                                             ? "p-1.5"
@@ -4229,6 +4234,7 @@ export function ChatWorkspace({
                     <img
                       src={pendingAttachment.previewUrl}
                       alt={pendingAttachment.file.name}
+                      loading="lazy"
                       className="h-full w-full object-cover"
                     />
                   ) : (
@@ -4236,6 +4242,7 @@ export function ChatWorkspace({
                       src={pendingAttachment.previewUrl}
                       muted
                       playsInline
+                      preload="metadata"
                       className="h-full w-full object-cover"
                     />
                   )}
@@ -4722,6 +4729,7 @@ export function ChatWorkspace({
           <img
             src={lightboxImage.url}
             alt={lightboxImage.alt}
+            loading="lazy"
             onClick={(e) => e.stopPropagation()}
             className="max-h-[90dvh] max-w-[92vw] rounded-2xl object-contain shadow-2xl"
           />

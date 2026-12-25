@@ -36,6 +36,7 @@ import { createClient } from "@/lib/supabase/client";
 import {
   FEED_IMAGE_ACCEPT,
   calculateFeedHotScore,
+  compressImageToWebp,
   formatFileSize,
   formatMessageTimestamp,
   formatRelativeTime,
@@ -518,7 +519,8 @@ export function FeedView({
     let imageUrl: string | null = null;
 
     if (image) {
-      const ext = getMediaExtension(image.file);
+      const uploadFile = await compressImageToWebp(image.file);
+      const ext = getMediaExtension(uploadFile);
       const uniqueId =
         typeof crypto !== "undefined" && "randomUUID" in crypto
           ? crypto.randomUUID()
@@ -527,8 +529,8 @@ export function FeedView({
 
       const { error: uploadError } = await supabase.storage
         .from("chat-media")
-        .upload(uploadedPath, image.file, {
-          contentType: image.file.type,
+        .upload(uploadedPath, uploadFile, {
+          contentType: uploadFile.type || image.file.type,
           cacheControl: "3600",
           upsert: false,
         });
@@ -1179,6 +1181,7 @@ export function FeedView({
                 <img
                   src={pendingImage.previewUrl}
                   alt="Selected feed image preview"
+                  loading="lazy"
                   className="max-h-64 w-full object-cover"
                 />
                 {posting && (
@@ -1793,6 +1796,7 @@ export function FeedView({
                     <img
                       src={sharePost.image_url}
                       alt={shareText || `Photo from ${shareAuthorName}`}
+                      loading="lazy"
                       className="mt-2 h-28 w-full rounded-lg object-cover"
                     />
                   )}
@@ -1922,6 +1926,7 @@ export function FeedView({
           <img
             src={lightboxImage.url}
             alt={lightboxImage.alt}
+            loading="lazy"
             onClick={(e) => e.stopPropagation()}
             className="max-h-[90dvh] max-w-[92vw] rounded-2xl object-contain shadow-2xl"
           />

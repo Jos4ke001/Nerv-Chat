@@ -298,6 +298,7 @@ export function RoomInfoSheet({
             <img
               src={serverBannerUrl}
               alt="Server cover banner"
+              loading="lazy"
               className="absolute inset-0 h-full w-full object-cover"
             />
           )}

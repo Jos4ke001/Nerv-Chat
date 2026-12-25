@@ -14,6 +14,7 @@ import type { Profile } from "@/types/chat";
 import {
   ACCEPT_IMAGE_STRING,
   AVATAR_COLORS,
+  compressImageToWebp,
   getCoverGradient,
   getDisplayName,
   getMediaExtension,
@@ -108,13 +109,14 @@ export function ProfileModal({
     setPreview(previewUrl);
     setUploading(true);
 
-    const ext = getMediaExtension(file);
+    const uploadFile = await compressImageToWebp(file);
+    const ext = getMediaExtension(uploadFile);
     const path = `${profile.id}/${kind}/${uniqueImageName()}.${ext}`;
 
     const { error: uploadError } = await supabase.storage
       .from("chat-media")
-      .upload(path, file, {
-        contentType: file.type,
+      .upload(path, uploadFile, {
+        contentType: uploadFile.type || file.type,
         cacheControl: "3600",
         upsert: false,
       });
@@ -202,6 +204,7 @@ export function ProfileModal({
             <img
               src={resolvedCover}
               alt="Cover preview"
+              loading="lazy"
               className="absolute inset-0 h-full w-full object-cover"
             />
           )}

@@ -54,6 +54,7 @@ export function Avatar({
           <img
             src={src}
             alt={name}
+            loading="lazy"
             onError={() => setImageFailed(true)}
             className="absolute inset-0 h-full w-full rounded-full object-cover"
           />

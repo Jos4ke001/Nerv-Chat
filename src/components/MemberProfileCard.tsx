@@ -96,6 +96,7 @@ export function MemberProfileCard({
             <img
               src={member.banner_url}
               alt={`${displayName} cover`}
+              loading="lazy"
               className="absolute inset-0 h-full w-full object-cover"
             />
           )}
