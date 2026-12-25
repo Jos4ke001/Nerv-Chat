@@ -1,3 +1,10 @@
+export interface ServerSettings {
+  id: number;
+  name: string;
+  avatar_url: string | null;
+  banner_url: string | null;
+}
+
 export interface Profile {
   id: string;
   username: string;
@@ -30,6 +37,14 @@ export interface ChatMessage {
   content: string;
   attachment_url?: string | null;
   attachment_type?: "image" | "video" | null;
+  reply_to_id?: string | null;
+  reply_to?: {
+    id: string;
+    content: string;
+    user_id: string;
+    attachment_type?: "image" | "video" | null;
+    attachment_url?: string | null;
+  } | null;
   created_at: string;
   updated_at: string | null;
   profile?: Profile | null;

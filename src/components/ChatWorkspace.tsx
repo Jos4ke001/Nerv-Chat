@@ -35,6 +35,7 @@ import {
   Paperclip,
   Pencil,
   Plus,
+  Reply,
   Settings,
   Shield,
   ShieldOff,
@@ -52,6 +53,7 @@ import type {
   MessageReaction,
   PresenceMember,
   Profile,
+  ServerSettings,
 } from "@/types/chat";
 import {
   ACCEPT_IMAGE_STRING,
@@ -75,6 +77,7 @@ import { CreateChannelModal } from "./CreateChannelModal";
 import { RoomInfoSheet } from "./RoomInfoSheet";
 import { MemberProfileCard } from "./MemberProfileCard";
 import { ProfileModal } from "./ProfileModal";
+import { ServerSettingsModal } from "./ServerSettingsModal";
 import { ThemeToggle } from "./ThemeToggle";
 import { VoiceRoom } from "./VoiceRoom";
 
@@ -190,6 +193,8 @@ export function ChatWorkspace({
   const [editingContent, setEditingContent] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
+  const [replyingTo, setReplyingTo] = useState<ChatMessage | null>(null);
+  const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null);
 
   const [collapsedCategories, setCollapsedCategories] = useState<Set<string>>(
     new Set()
@@ -203,6 +208,14 @@ export function ChatWorkspace({
     type?: "text" | "voice";
   } | null>(null);
   const [showProfileModal, setShowProfileModal] = useState(false);
+  const [showServerSettings, setShowServerSettings] = useState(false);
+  const [savingServerSettings, setSavingServerSettings] = useState(false);
+  const [serverSettings, setServerSettings] = useState<ServerSettings>({
+    id: 1,
+    name: "[NERV]",
+    avatar_url: null,
+    banner_url: null,
+  });
 
   // Admin: channel management
   const [renamingChannelId, setRenamingChannelId] = useState<string | null>(
@@ -212,6 +225,17 @@ export function ChatWorkspace({
   const [savingChannelRename, setSavingChannelRename] = useState(false);
   const [channelToDelete, setChannelToDelete] = useState<Channel | null>(null);
   const [deletingChannel, setDeletingChannel] = useState(false);
+
+  // Admin: category/group management
+  const [showCreateGroup, setShowCreateGroup] = useState(false);
+  const [newGroupName, setNewGroupName] = useState("");
+  const [renamingCategoryName, setRenamingCategoryName] = useState<string | null>(
+    null
+  );
+  const [renameCategoryValue, setRenameCategoryValue] = useState("");
+  const [savingCategoryRename, setSavingCategoryRename] = useState(false);
+  const [categoryToDelete, setCategoryToDelete] = useState<string | null>(null);
+  const [deletingCategory, setDeletingCategory] = useState(false);
 
   // Admin: member management
   const [openMemberMenuId, setOpenMemberMenuId] = useState<string | null>(null);
@@ -450,7 +474,7 @@ export function ChatWorkspace({
 
     async function loadInitial() {
       setLoadingChannels(true);
-      const [channelsRes, profilesRes] = await Promise.all([
+      const [channelsRes, profilesRes, serverSettingsRes] = await Promise.all([
         supabase
           .from("channels")
           .select("*")
@@ -460,9 +484,23 @@ export function ChatWorkspace({
           .from("profiles")
           .select("*")
           .order("username", { ascending: true }),
+        supabase
+          .from("server_settings")
+          .select("id, name, avatar_url, banner_url")
+          .eq("id", 1)
+          .maybeSingle(),
       ]);
 
       if (!active) return;
+
+      if (!serverSettingsRes.error && serverSettingsRes.data) {
+        setServerSettings({
+          id: 1,
+          name: serverSettingsRes.data.name || "[NERV]",
+          avatar_url: serverSettingsRes.data.avatar_url ?? null,
+          banner_url: serverSettingsRes.data.banner_url ?? null,
+        });
+      }
 
       if (profilesRes.error) {
         setChatError(
@@ -507,6 +545,21 @@ export function ChatWorkspace({
     setShowJumpButton(false);
   }, []);
 
+  const scrollToMessage = useCallback((messageId: string) => {
+    const el = messagesScrollRef.current;
+    if (!el) return;
+    const target = el.querySelector<HTMLElement>(`[data-message-id="${messageId}"]`);
+    if (!target) {
+      showToast("Original message isn't loaded in this view yet.");
+      return;
+    }
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    setHighlightedMessageId(messageId);
+    window.setTimeout(() => {
+      setHighlightedMessageId((prev) => (prev === messageId ? null : prev));
+    }, 1600);
+  }, [showToast]);
+
   const handleScroll = useCallback(() => {
     const el = messagesScrollRef.current;
     if (!el) return;
@@ -543,15 +596,38 @@ export function ChatWorkspace({
       const ordered = ((data ?? []) as ChatMessage[]).reverse();
       const messageIds = ordered.map((m) => m.id);
 
-      const { data: reactionData } =
+      const replyToIds = Array.from(
+        new Set(
+          ordered
+            .map((m) => m.reply_to_id)
+            .filter((id): id is string => Boolean(id))
+        )
+      );
+
+      const [{ data: reactionData }, { data: replyData }] = await Promise.all([
         messageIds.length > 0
-          ? await supabase
+          ? supabase
               .from("message_reactions")
               .select("*")
               .in("message_id", messageIds)
-          : { data: [] };
+          : Promise.resolve({ data: [] as unknown[] }),
+        replyToIds.length > 0
+          ? supabase
+              .from("messages")
+              .select("id, content, user_id, attachment_type, attachment_url")
+              .in("id", replyToIds)
+          : Promise.resolve({ data: [] as unknown[] }),
+      ]);
 
       if (!active) return;
+
+      const replyMap = new Map<string, NonNullable<ChatMessage["reply_to"]>>();
+      for (const row of (replyData ?? []) as NonNullable<ChatMessage["reply_to"]>[]) {
+        replyMap.set(row.id, row);
+      }
+      const hydrated = ordered.map((m) =>
+        m.reply_to_id ? { ...m, reply_to: replyMap.get(m.reply_to_id) ?? null } : m
+      );
 
       if (reactionData) {
         const grouped: Record<string, MessageReaction[]> = {};
@@ -565,7 +641,7 @@ export function ChatWorkspace({
 
       setMessagesByChannel((prev) => ({
         ...prev,
-        [channelId]: ordered,
+        [channelId]: hydrated,
       }));
       setLoadingMessages(false);
       requestAnimationFrame(() => scrollToBottom(false));
@@ -588,6 +664,11 @@ export function ChatWorkspace({
       requestAnimationFrame(() => scrollToBottom(false));
     }
   }, [activeChannelId, loadingMessages, scrollToBottom]);
+
+  // Clear reply state when switching channels
+  useEffect(() => {
+    setReplyingTo(null);
+  }, [activeChannelId]);
 
   // Global Realtime subscription: messages, channels, profiles, and online presence
   useEffect(() => {
@@ -640,9 +721,48 @@ export function ChatWorkspace({
           setMessagesByChannel((prev) => {
             const existing = prev[incoming.channel_id] ?? [];
             if (existing.some((m) => m.id === incoming.id)) return prev;
+
+            // Hydrate reply preview from locally known messages when possible.
+            let replyTo = incoming.reply_to ?? null;
+            if (!replyTo && incoming.reply_to_id) {
+              for (const list of Object.values(prev)) {
+                const found = list.find((m) => m.id === incoming.reply_to_id);
+                if (found) {
+                  replyTo = {
+                    id: found.id,
+                    content: found.content,
+                    user_id: found.user_id,
+                    attachment_type: found.attachment_type ?? null,
+                    attachment_url: found.attachment_url ?? null,
+                  };
+                  break;
+                }
+              }
+            }
+            const nextIncoming = replyTo ? { ...incoming, reply_to: replyTo } : incoming;
+
+            // Also backfill any existing messages that reference this one as a reply.
+            const next: Record<string, ChatMessage[]> = {};
+            for (const [cid, list] of Object.entries(prev)) {
+              next[cid] = list.map((m) =>
+                m.reply_to_id === incoming.id && !m.reply_to
+                  ? {
+                      ...m,
+                      reply_to: {
+                        id: incoming.id,
+                        content: incoming.content,
+                        user_id: incoming.user_id,
+                        attachment_type: incoming.attachment_type ?? null,
+                        attachment_url: incoming.attachment_url ?? null,
+                      },
+                    }
+                  : m
+              );
+            }
+
             return {
-              ...prev,
-              [incoming.channel_id]: [...existing, incoming],
+              ...next,
+              [incoming.channel_id]: [...(next[incoming.channel_id] ?? existing), nextIncoming],
             };
           });
 
@@ -842,6 +962,40 @@ export function ChatWorkspace({
           }
         }
       )
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "server_settings",
+          filter: "id=eq.1",
+        },
+        (payload: { new: Record<string, unknown> }) => {
+          const updated = payload.new as Partial<ServerSettings>;
+          setServerSettings((prev) => ({
+            ...prev,
+            ...updated,
+            name: updated.name || "[NERV]",
+          }));
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "server_settings",
+          filter: "id=eq.1",
+        },
+        (payload: { new: Record<string, unknown> }) => {
+          const inserted = payload.new as Partial<ServerSettings>;
+          setServerSettings((prev) => ({
+            ...prev,
+            ...inserted,
+            name: inserted.name || "[NERV]",
+          }));
+        }
+      )
       .subscribe(async (status: string) => {
         if (status === "SUBSCRIBED") {
           globalChannelSubscribedRef.current = true;
@@ -1003,6 +1157,9 @@ export function ChatWorkspace({
       insertPayload.attachment_url = attachmentUrl;
       insertPayload.attachment_type = attachmentType;
     }
+    if (replyingTo) {
+      insertPayload.reply_to_id = replyingTo.id;
+    }
 
     const { data, error } = await supabase
       .from("messages")
@@ -1027,7 +1184,21 @@ export function ChatWorkspace({
     }
 
     if (data) {
-      const inserted = data as ChatMessage;
+      const insertedRaw = data as ChatMessage;
+      const inserted: ChatMessage =
+        insertedRaw.reply_to_id && replyingTo && replyingTo.id === insertedRaw.reply_to_id
+          ? {
+              ...insertedRaw,
+              reply_to: {
+                id: replyingTo.id,
+                content: replyingTo.content,
+                user_id: replyingTo.user_id,
+                attachment_type: replyingTo.attachment_type ?? null,
+                attachment_url: replyingTo.attachment_url ?? null,
+              },
+            }
+          : insertedRaw;
+
       setMessagesByChannel((prev) => {
         const list = prev[activeChannelId] ?? [];
         if (list.some((m) => m.id === inserted.id)) return prev;
@@ -1038,12 +1209,17 @@ export function ChatWorkspace({
       });
       requestAnimationFrame(() => scrollToBottom(true));
     }
+
+    setReplyingTo(null);
   };
 
   const handleComposerKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       handleSendMessage();
+    } else if (e.key === "Escape" && replyingTo) {
+      e.preventDefault();
+      setReplyingTo(null);
     }
   };
 
@@ -1189,6 +1365,58 @@ export function ChatWorkspace({
     return null;
   };
 
+  // Admin: update server name, icon, and cover banner
+  const removeServerMediaObject = (url: string | null | undefined) => {
+    if (!url) return;
+    const marker = `/object/public/chat-media/${profile.id}/server/`;
+    const index = url.indexOf(marker);
+    if (index === -1) return;
+    const path = url.slice(index + marker.length);
+    if (path) void supabase.storage.from("chat-media").remove([path]);
+  };
+
+  const handleSaveServerSettings = async (updates: {
+    name: string;
+    avatar_url: string | null;
+    banner_url: string | null;
+  }): Promise<string | null> => {
+    const trimmed = updates.name.trim();
+    if (!trimmed) return "Server name cannot be empty.";
+    if (savingServerSettings) return null;
+
+    setSavingServerSettings(true);
+    const { data, error } = await supabase
+      .from("server_settings")
+      .upsert(
+        {
+          id: 1,
+          name: trimmed,
+          avatar_url: updates.avatar_url,
+          banner_url: updates.banner_url,
+        },
+        { onConflict: "id" }
+      )
+      .select("id, name, avatar_url, banner_url")
+      .single();
+    setSavingServerSettings(false);
+
+    if (error) return error.message;
+
+    if (data) {
+      const saved = data as ServerSettings;
+      if (serverSettings.avatar_url !== saved.avatar_url) {
+        removeServerMediaObject(serverSettings.avatar_url);
+      }
+      if (serverSettings.banner_url !== saved.banner_url) {
+        removeServerMediaObject(serverSettings.banner_url);
+      }
+      setServerSettings(saved);
+      showToast("Server settings updated");
+    }
+
+    return null;
+  };
+
   // Close member menu on outside click or Escape
   useEffect(() => {
     if (!openMemberMenuId) return;
@@ -1209,6 +1437,7 @@ export function ChatWorkspace({
   }, [openMemberMenuId]);
 
   const isAdmin = profile.role === "admin";
+  const serverName = serverSettings.name.trim() || "[NERV]";
 
   // Admin: Rename channel
   const handleSaveChannelRename = async (channel: Channel) => {
@@ -1289,6 +1518,125 @@ export function ChatWorkspace({
         ? `Deleted ${target.name}`
         : `Deleted #${target.name}`
     );
+  };
+
+  // Admin: Create a new group/category (then add a channel to it)
+  const handleCreateGroup = (e: FormEvent) => {
+    e.preventDefault();
+    const name = newGroupName.trim().toUpperCase();
+    if (!name) return;
+    setShowCreateGroup(false);
+    setNewGroupName("");
+    setShowCreateChannel({ category: name, type: "text" });
+  };
+
+  // Admin: Rename a category/group across all its channels
+  const handleSaveCategoryRename = async (oldName: string) => {
+    if (savingCategoryRename) return;
+    const nextName = renameCategoryValue.trim().toUpperCase();
+    if (!nextName || nextName === oldName) {
+      setRenamingCategoryName(null);
+      return;
+    }
+
+    // Prevent collision with an existing category name (case-insensitive)
+    const collision = categoryNames.some(
+      (c) => c.toUpperCase() === nextName && c !== oldName
+    );
+    if (collision) {
+      setChatError(`Group "${nextName}" already exists.`);
+      return;
+    }
+
+    setSavingCategoryRename(true);
+    const { data, error } = await supabase
+      .from("channels")
+      .update({ category: nextName })
+      .eq("category", oldName)
+      .select();
+
+    setSavingCategoryRename(false);
+
+    if (error) {
+      setChatError(`Could not rename group: ${error.message}`);
+      return;
+    }
+
+    const updatedRows = (data ?? []) as Channel[];
+    const updatedById = new Map(updatedRows.map((c) => [c.id, c]));
+    setChannels((prev) =>
+      prev.map((c) => {
+        const updated = updatedById.get(c.id);
+        if (updated) return { ...c, ...updated };
+        if (c.category === oldName) return { ...c, category: nextName };
+        return c;
+      })
+    );
+
+    setCollapsedCategories((prev) => {
+      if (!prev.has(oldName)) return prev;
+      const next = new Set(prev);
+      next.delete(oldName);
+      next.add(nextName);
+      return next;
+    });
+
+    setRenamingCategoryName(null);
+    showToast(`Renamed group to ${nextName}`);
+  };
+
+  // Admin: Delete a category/group (reassign its channels to HANGOUT)
+  const handleConfirmDeleteCategory = async () => {
+    if (!categoryToDelete || deletingCategory) return;
+    const target = categoryToDelete;
+
+    const channelsInGroup = channels.filter(
+      (c) => c.type !== "voice" && (c.category || "ROOMS") === target
+    );
+
+    // Empty group: nothing to reassign (shouldn't normally happen since categories derive from channels)
+    if (channelsInGroup.length === 0) {
+      setCategoryToDelete(null);
+      return;
+    }
+
+    if (target.toUpperCase() === "HANGOUT") {
+      // Reassigning HANGOUT to HANGOUT is meaningless; ask admin to rename instead.
+      setChatError("The HANGOUT group can't be deleted. Rename it instead.");
+      setCategoryToDelete(null);
+      return;
+    }
+
+    setDeletingCategory(true);
+    const { data, error } = await supabase
+      .from("channels")
+      .update({ category: "HANGOUT" })
+      .eq("category", target)
+      .neq("type", "voice")
+      .select();
+    setDeletingCategory(false);
+
+    if (error) {
+      setChatError(`Could not delete group: ${error.message}`);
+      setCategoryToDelete(null);
+      return;
+    }
+
+    const updatedRows = (data ?? []) as Channel[];
+    const updatedById = new Map(updatedRows.map((c) => [c.id, c]));
+    setChannels((prev) =>
+      prev.map((c) => {
+        const updated = updatedById.get(c.id);
+        if (updated) return { ...c, ...updated };
+        if (c.type !== "voice" && (c.category || "ROOMS") === target) {
+          return { ...c, category: "HANGOUT" };
+        }
+        return c;
+      })
+    );
+
+    setCategoryToDelete(null);
+    showToast(`Moved ${channelsInGroup.length} room${channelsInGroup.length === 1 ? "" : "s"} to HANGOUT`);
   };
 
   // Admin: Change member display name
@@ -2054,15 +2402,35 @@ export function ChatWorkspace({
 
   const sidebarContent = (
     <aside className="flex h-full w-72 shrink-0 flex-col overflow-hidden rounded-2xl border border-subtle bg-sidebar backdrop-blur-xl">
-      {/* Sidebar Header: [NERV] */}
+      {/* Sidebar Header: server identity */}
       <div className="safe-top flex h-14 shrink-0 items-center justify-between border-b border-subtle px-4">
         <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent dark:bg-gradient-to-b dark:from-accent dark:to-accent-deep shadow-md shadow-accent/25">
-            <MessageCircle className="h-4 w-4 text-white" strokeWidth={2.4} />
-          </div>
+          {serverSettings.avatar_url ? (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img
+              src={serverSettings.avatar_url}
+              alt={`${serverName} icon`}
+              className="h-8 w-8 shrink-0 rounded-full object-cover shadow-md ring-1 ring-accent/30"
+            />
+          ) : (
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent dark:bg-gradient-to-b dark:from-accent dark:to-accent-deep shadow-md shadow-accent/25">
+              <MessageCircle className="h-4 w-4 text-white" strokeWidth={2.4} />
+            </div>
+          )}
           <span className="truncate font-mono text-[15px] font-bold tracking-wider text-primary">
-            [NERV]
+            {serverName}
           </span>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => setShowServerSettings(true)}
+              title="Server Settings"
+              aria-label="Server Settings"
+              className="shrink-0 rounded-full p-1 text-muted transition hover:bg-hover-strong hover:text-primary"
+            >
+              <Settings className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-1">
@@ -2114,93 +2482,222 @@ export function ChatWorkspace({
                 />
               ))}
             </div>
-          ) : groupedTextChannels.length === 0 && voiceChannels.length === 0 ? (
-            <div className="rounded-2xl border border-subtle bg-elevated px-3 py-4 text-center text-xs text-muted">
-              <p>No rooms yet.</p>
-              <button
-                type="button"
-                onClick={() =>
-                  setShowCreateChannel({ category: "HANGOUT", type: "text" })
-                }
-                className="mt-2.5 rounded-full bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:bg-accent-deep"
-              >
-                Create #general
-              </button>
-            </div>
           ) : (
             <div className="space-y-4">
-              {groupedTextChannels.map(([category, list]) => {
-                const collapsed = collapsedCategories.has(category);
-                return (
-                  <section key={category}>
+              {isAdmin && (
+                <div className="px-1">
+                  {showCreateGroup ? (
+                    <form
+                      onSubmit={handleCreateGroup}
+                      className="flex items-center gap-1.5 rounded-xl border border-accent/60 bg-chat px-2.5 py-1.5"
+                    >
+                      <Hash className="h-4 w-4 shrink-0 text-accent" />
+                      <input
+                        type="text"
+                        autoFocus
+                        maxLength={24}
+                        value={newGroupName}
+                        onChange={(e) => setNewGroupName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Escape") {
+                            e.preventDefault();
+                            setShowCreateGroup(false);
+                            setNewGroupName("");
+                          }
+                        }}
+                        placeholder="New group name"
+                        className="min-w-0 flex-1 bg-transparent text-xs text-primary placeholder-faint outline-none"
+                      />
+                      <button
+                        type="submit"
+                        disabled={!newGroupName.trim()}
+                        title="Create group"
+                        aria-label="Create group"
+                        className="rounded-full p-1 text-online transition hover:bg-hover-strong disabled:opacity-40"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowCreateGroup(false);
+                          setNewGroupName("");
+                        }}
+                        title="Cancel"
+                        aria-label="Cancel new group"
+                        className="rounded-full p-1 text-muted transition hover:bg-hover-strong hover:text-primary"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </form>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowCreateGroup(true);
+                        setNewGroupName("");
+                      }}
+                      className="flex w-full items-center gap-2 rounded-xl border border-dashed border-subtle px-3 py-2 text-left text-xs font-medium text-muted transition hover:border-accent/40 hover:bg-hover hover:text-primary"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>New Group</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {groupedTextChannels.length === 0 && voiceChannels.length === 0 ? (
+                <div className="rounded-2xl border border-subtle bg-elevated px-3 py-4 text-center text-xs text-muted">
+                  <p>No rooms yet.</p>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setShowCreateChannel({ category: "HANGOUT", type: "text" })
+                    }
+                    className="mt-2.5 rounded-full bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:bg-accent-deep"
+                  >
+                    Create #general
+                  </button>
+                </div>
+              ) : (
+                <>
+                  {groupedTextChannels.map(([category, list]) => {
+                    const collapsed = collapsedCategories.has(category);
+                    const isRenamingCategory = renamingCategoryName === category;
+                    const isHangout = category.toUpperCase() === "HANGOUT";
+                    return (
+                      <section key={category}>
+                        <div className="group/category mb-1.5 flex items-center justify-between gap-1 px-2">
+                          {isRenamingCategory ? (
+                            <form
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                void handleSaveCategoryRename(category);
+                              }}
+                              className="flex min-w-0 flex-1 items-center gap-1 rounded-lg border border-accent/60 bg-chat px-2 py-1"
+                            >
+                              <input
+                                type="text"
+                                autoFocus
+                                maxLength={24}
+                                value={renameCategoryValue}
+                                onChange={(e) =>
+                                  setRenameCategoryValue(e.target.value)
+                                }
+                                onKeyDown={(e) => {
+                                  if (e.key === "Escape") {
+                                    e.preventDefault();
+                                    setRenamingCategoryName(null);
+                                  }
+                                }}
+                                disabled={savingCategoryRename}
+                                className="min-w-0 flex-1 bg-transparent text-[11px] font-semibold uppercase tracking-wider text-primary outline-none"
+                              />
+                              <button
+                                type="submit"
+                                disabled={savingCategoryRename}
+                                title="Save group name"
+                                aria-label="Save group name"
+                                className="rounded-full p-0.5 text-online transition hover:bg-hover-strong"
+                              >
+                                {savingCategoryRename ? (
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                ) : (
+                                  <Check className="h-3 w-3" />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setRenamingCategoryName(null)}
+                                title="Cancel"
+                                aria-label="Cancel rename group"
+                                className="rounded-full p-0.5 text-muted transition hover:bg-hover-strong hover:text-primary"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            </form>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => toggleCategory(category)}
+                                className="flex min-w-0 flex-1 items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-muted transition hover:text-primary"
+                              >
+                                {collapsed ? (
+                                  <ChevronRight className="h-3 w-3 shrink-0" />
+                                ) : (
+                                  <ChevronDown className="h-3 w-3 shrink-0" />
+                                )}
+                                <span className="truncate">{category}</span>
+                              </button>
+                              <div className="flex shrink-0 items-center gap-0.5">
+                                {isAdmin && (
+                                  <div className="hidden items-center gap-0.5 group-hover/category:flex group-focus-within/category:flex">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setRenamingCategoryName(category);
+                                        setRenameCategoryValue(category);
+                                      }}
+                                      title={`Rename ${category}`}
+                                      aria-label={`Rename group ${category}`}
+                                      className="rounded-full p-0.5 text-muted transition hover:bg-hover-strong hover:text-primary"
+                                    >
+                                      <Pencil className="h-3 w-3" />
+                                    </button>
+                                    {!isHangout && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setCategoryToDelete(category)}
+                                        title={`Delete ${category}`}
+                                        aria-label={`Delete group ${category}`}
+                                        className="rounded-full p-0.5 text-muted transition hover:bg-danger/20 hover:text-danger-text"
+                                      >
+                                        <Trash2 className="h-3 w-3" />
+                                      </button>
+                                    )}
+                                  </div>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setShowCreateChannel({ category, type: "text" })
+                                  }
+                                  title={`New room in ${category}`}
+                                  aria-label={`New room in ${category}`}
+                                  className="rounded-full p-0.5 text-muted transition hover:bg-hover-strong hover:text-primary"
+                                >
+                                  <Plus className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </>
+                          )}
+                        </div>
+
+                        {!collapsed && (
+                          <div className="space-y-0.5">
+                            {list.map((ch) => renderChannelRow(ch))}
+                          </div>
+                        )}
+                      </section>
+                    );
+                  })}
+
+                  {/* Dedicated VOICE CHANNELS Section */}
+                  <section key="VOICE CHANNELS">
                     <div className="mb-1.5 flex items-center justify-between px-2">
                       <button
                         type="button"
-                        onClick={() => toggleCategory(category)}
+                        onClick={() => toggleCategory("VOICE CHANNELS")}
                         className="flex min-w-0 flex-1 items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-muted transition hover:text-primary"
                       >
-                        {collapsed ? (
+                        {collapsedCategories.has("VOICE CHANNELS") ? (
                           <ChevronRight className="h-3 w-3 shrink-0" />
                         ) : (
                           <ChevronDown className="h-3 w-3 shrink-0" />
                         )}
-                        <span className="truncate">{category}</span>
+                        <span className="truncate">VOICE CHANNELS</span>
                       </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setShowCreateChannel({ category, type: "text" })
-                        }
-                        title={`New room in ${category}`}
-                        className="rounded-full p-0.5 text-muted transition hover:bg-hover-strong hover:text-primary"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-
-                    {!collapsed && (
-                      <div className="space-y-0.5">
-                        {list.map((ch) => renderChannelRow(ch))}
-                      </div>
-                    )}
-                  </section>
-                );
-              })}
-
-              {/* Dedicated VOICE CHANNELS Section */}
-              <section key="VOICE CHANNELS">
-                <div className="mb-1.5 flex items-center justify-between px-2">
-                  <button
-                    type="button"
-                    onClick={() => toggleCategory("VOICE CHANNELS")}
-                    className="flex min-w-0 flex-1 items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-muted transition hover:text-primary"
-                  >
-                    {collapsedCategories.has("VOICE CHANNELS") ? (
-                      <ChevronRight className="h-3 w-3 shrink-0" />
-                    ) : (
-                      <ChevronDown className="h-3 w-3 shrink-0" />
-                    )}
-                    <span className="truncate">VOICE CHANNELS</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setShowCreateChannel({
-                        category: "HANGOUT",
-                        type: "voice",
-                      })
-                    }
-                    title="New voice channel"
-                    aria-label="New voice channel"
-                    className="rounded-full p-0.5 text-muted transition hover:bg-hover-strong hover:text-primary"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-
-                {!collapsedCategories.has("VOICE CHANNELS") && (
-                  <div className="space-y-0.5">
-                    {voiceChannels.length === 0 ? (
                       <button
                         type="button"
                         onClick={() =>
@@ -2209,17 +2706,38 @@ export function ChatWorkspace({
                             type: "voice",
                           })
                         }
-                        className="flex w-full items-center gap-2 rounded-xl px-3 py-1.5 text-left text-xs text-faint transition hover:bg-hover hover:text-secondary"
+                        title="New voice channel"
+                        aria-label="New voice channel"
+                        className="rounded-full p-0.5 text-muted transition hover:bg-hover-strong hover:text-primary"
                       >
                         <Plus className="h-3.5 w-3.5" />
-                        <span>Add voice channel</span>
                       </button>
-                    ) : (
-                      voiceChannels.map((ch) => renderChannelRow(ch))
+                    </div>
+
+                    {!collapsedCategories.has("VOICE CHANNELS") && (
+                      <div className="space-y-0.5">
+                        {voiceChannels.length === 0 ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setShowCreateChannel({
+                                category: "HANGOUT",
+                                type: "voice",
+                              })
+                            }
+                            className="flex w-full items-center gap-2 rounded-xl px-3 py-1.5 text-left text-xs text-faint transition hover:bg-hover hover:text-secondary"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                            <span>Add voice channel</span>
+                          </button>
+                        ) : (
+                          voiceChannels.map((ch) => renderChannelRow(ch))
+                        )}
+                      </div>
                     )}
-                  </div>
-                )}
-              </section>
+                  </section>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -2738,9 +3256,14 @@ export function ChatWorkspace({
                         )}
 
                         <div
+                          data-message-id={msg.id}
                           className={`group flex flex-col ${
                             isOwn ? "items-end" : "items-start"
-                          } ${isFirstInGroup ? "mt-3.5" : "mt-1"}`}
+                          } ${isFirstInGroup ? "mt-3.5" : "mt-1"} ${
+                            highlightedMessageId === msg.id
+                              ? "rounded-2xl ring-2 ring-accent/40 ring-offset-2 ring-offset-chat"
+                              : ""
+                          } transition-shadow`}
                         >
                           {/* Subtle sender label above received bubble group */}
                           {!isOwn && isFirstInGroup && (
@@ -2813,6 +3336,49 @@ export function ChatWorkspace({
                                   isOwn ? "items-end" : "items-start"
                                 }`}
                               >
+                                {/* Reply preview (quoted message) */}
+                                {msg.reply_to_id &&
+                                  (() => {
+                                    const replied = msg.reply_to;
+                                    const repliedAuthor = replied
+                                      ? profileMap.get(replied.user_id)
+                                      : undefined;
+                                    const repliedName = repliedAuthor
+                                      ? getDisplayName(repliedAuthor)
+                                      : "Unknown";
+                                    const repliedSnippet = replied
+                                      ? replied.content.trim() ||
+                                        (replied.attachment_type === "image"
+                                          ? "Photo"
+                                          : replied.attachment_type === "video"
+                                            ? "Video"
+                                            : "Message")
+                                      : "Original message unavailable";
+                                    return (
+                                      <button
+                                        type="button"
+                                        onClick={() => scrollToMessage(msg.reply_to_id!)}
+                                        className={`group/reply mb-1 flex max-w-full items-center gap-2 rounded-xl border border-strong/80 bg-panel/70 px-2.5 py-1.5 text-left text-[11px] text-secondary shadow-sm backdrop-blur-md transition hover:bg-hover-strong hover:text-primary ${
+                                          isOwn ? "self-end" : "self-start"
+                                        }`}
+                                        title="Jump to original message"
+                                      >
+                                        <span
+                                          className={`inline-block h-6 w-1 shrink-0 rounded-full ${
+                                            isOwn ? "bg-accent/70" : "bg-muted/60"
+                                          }`}
+                                        />
+                                        <span className="min-w-0 flex-1">
+                                          <span className="block truncate font-semibold text-primary/90">
+                                            {replied ? `Replying to ${repliedName}` : "Reply"}
+                                          </span>
+                                          <span className="block truncate text-muted group-hover/reply:text-secondary">
+                                            {repliedSnippet}
+                                          </span>
+                                        </span>
+                                      </button>
+                                    );
+                                  })()}
                                 <div className="relative">
                                   {(() => {
                                     const hasMedia = Boolean(msg.attachment_url);
@@ -2919,6 +3485,20 @@ export function ChatWorkspace({
                                 >
                                   <button
                                     type="button"
+                                    title="Reply"
+                                    aria-label="Reply to message"
+                                    onClick={() => {
+                                      setReplyingTo(msg);
+                                      setConfirmDeleteId(null);
+                                      setOpenReactionPickerId(null);
+                                      setTimeout(() => composerRef.current?.focus(), 40);
+                                    }}
+                                    className="rounded-full p-1 text-secondary transition hover:bg-hover-strong hover:text-primary"
+                                  >
+                                    <Reply className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
                                     title={
                                       msg.content.trim()
                                         ? "Copy text"
@@ -2965,20 +3545,22 @@ export function ChatWorkspace({
                                   >
                                     <Smile className="h-3.5 w-3.5" />
                                   </button>
-                                  {isOwn && (
+                                  {(isOwn || isAdmin) && (
                                     <>
-                                      <button
-                                        type="button"
-                                        title="Edit"
-                                        onClick={() => {
-                                          setEditingMessageId(msg.id);
-                                          setEditingContent(msg.content);
-                                          setConfirmDeleteId(null);
-                                        }}
-                                        className="rounded-full p-1 text-secondary transition hover:bg-hover-strong hover:text-primary"
-                                      >
-                                        <Pencil className="h-3.5 w-3.5" />
-                                      </button>
+                                      {isOwn && (
+                                        <button
+                                          type="button"
+                                          title="Edit"
+                                          onClick={() => {
+                                            setEditingMessageId(msg.id);
+                                            setEditingContent(msg.content);
+                                            setConfirmDeleteId(null);
+                                          }}
+                                          className="rounded-full p-1 text-secondary transition hover:bg-hover-strong hover:text-primary"
+                                        >
+                                          <Pencil className="h-3.5 w-3.5" />
+                                        </button>
+                                      )}
                                       <button
                                         type="button"
                                         title="Delete"
@@ -3019,7 +3601,7 @@ export function ChatWorkspace({
                                               emoji
                                             )
                                           }
-                                          className={`flex h-7 w-7 items-center justify-center rounded-full text-[15px] leading-none transition hover:scale-110 hover:bg-hover-strong ${
+                                          className={`flex h-8 w-8 items-center justify-center rounded-full text-[20px] leading-none transition hover:scale-110 hover:bg-hover-strong ${
                                             reacted
                                               ? "bg-active ring-1 ring-accent/40"
                                               : ""
@@ -3055,13 +3637,13 @@ export function ChatWorkspace({
                                           pill.emoji
                                         )
                                       }
-                                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium shadow-sm backdrop-blur-md transition hover:brightness-110 ${
+                                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium shadow-sm backdrop-blur-md transition hover:brightness-110 ${
                                         pill.mine
                                           ? "border-accent/50 bg-active text-accent"
                                           : "border-strong bg-panel/90 text-secondary"
                                       }`}
                                     >
-                                      <span className="text-[12px] leading-none">
+                                      <span className="text-[15px] leading-none">
                                         {pill.emoji}
                                       </span>
                                       <span>{pill.count}</span>
@@ -3101,7 +3683,7 @@ export function ChatWorkspace({
                           {isLastInGroup && (
                             <time
                               dateTime={msg.created_at}
-                              className={`mt-1 text-[10px] text-faint ${
+                              className={`mt-1 text-xs font-medium text-secondary ${
                                 isOwn ? "mr-1" : "ml-12"
                               }`}
                             >
@@ -3152,6 +3734,37 @@ export function ChatWorkspace({
                   </strong>{" "}
                   {typingNames.length === 1 ? "is" : "are"} typing...
                 </span>
+              </div>
+            )}
+
+            {/* Replying-to banner */}
+            {replyingTo && activeChannel && (
+              <div className="mb-2 flex items-center gap-3 rounded-2xl border border-strong bg-panel/80 px-3 py-2 shadow-panel backdrop-blur-xl">
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-center gap-1.5 text-[11px] font-semibold text-accent">
+                    <Reply className="h-3 w-3 shrink-0" />
+                    <span className="truncate">
+                      Replying to {getDisplayName(profileMap.get(replyingTo.user_id))}
+                    </span>
+                  </p>
+                  <p className="mt-0.5 truncate text-xs text-secondary">
+                    {replyingTo.content.trim() ||
+                      (replyingTo.attachment_type === "image"
+                        ? "Photo"
+                        : replyingTo.attachment_type === "video"
+                          ? "Video"
+                          : "Message")}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setReplyingTo(null)}
+                  aria-label="Cancel reply"
+                  title="Cancel reply"
+                  className="shrink-0 rounded-full p-1.5 text-muted transition hover:bg-hover-strong hover:text-primary"
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
             )}
 
@@ -3288,6 +3901,7 @@ export function ChatWorkspace({
         onClose={() => setRoomInfoOpen(false)}
         channelName={activeChannel?.name ?? null}
         channelTopic={activeChannel?.topic ?? null}
+        serverBannerUrl={serverSettings.banner_url}
         onlineMembers={onlineMembers}
         offlineMembers={offlineMembers}
         currentUserId={profile.id}
@@ -3387,6 +4001,45 @@ export function ChatWorkspace({
               >
                 {deletingChannel && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 Delete Room
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {categoryToDelete && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4 backdrop-blur-[2px]"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !deletingCategory) {
+              setCategoryToDelete(null);
+            }
+          }}
+        >
+          <div className="w-full max-w-sm rounded-2xl border border-strong bg-elevated p-5 shadow-2xl">
+            <h2 className="text-base font-bold text-primary">
+              Delete group “{categoryToDelete}”?
+            </h2>
+            <p className="mt-1.5 text-xs text-secondary">
+              Its rooms will be moved to <span className="font-semibold text-primary">HANGOUT</span>. Rooms and messages won&apos;t be deleted.
+            </p>
+            <div className="mt-4 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={deletingCategory}
+                onClick={() => setCategoryToDelete(null)}
+                className="rounded-full px-4 py-1.5 text-xs font-medium text-secondary transition hover:text-primary disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingCategory}
+                onClick={() => void handleConfirmDeleteCategory()}
+                className="inline-flex items-center gap-1.5 rounded-full bg-danger px-4 py-1.5 text-xs font-medium text-white transition hover:bg-danger-hover disabled:opacity-50"
+              >
+                {deletingCategory && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Delete Group
               </button>
             </div>
           </div>
@@ -3508,6 +4161,15 @@ export function ChatWorkspace({
           onClose={() => setShowProfileModal(false)}
           onSave={handleSaveProfile}
           onSignOut={onSignOut}
+        />
+      )}
+
+      {showServerSettings && isAdmin && (
+        <ServerSettingsModal
+          settings={serverSettings}
+          adminId={profile.id}
+          onClose={() => setShowServerSettings(false)}
+          onSave={handleSaveServerSettings}
         />
       )}
 

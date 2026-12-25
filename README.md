@@ -110,6 +110,7 @@ Then:
 - Dark-mode iMessage/Telegram-inspired layout (collapsible channel categories, chat feed, centered Room Info & Members sheet, mobile drawers)
 - Email/password authentication with display name & avatar color picker
 - Profile settings modal with Cover Picture & Profile Picture uploads to `chat-media`, display name, and bio (gradient cover fallback based on avatar color)
+- Admin Server Settings modal (`server_settings`, id = 1) for the sidebar server name, circular icon, and Room Info cover banner, uploaded to `chat-media` and synced live via Realtime
 - Real-time messages, edits, deletes, and unread channel indicators via Supabase Realtime
 - Live online/offline member list via Supabase Presence
 - Live typing indicators via Supabase Broadcast

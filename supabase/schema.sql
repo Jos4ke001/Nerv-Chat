@@ -440,3 +440,65 @@ create policy "Users can delete own chat media"
     bucket_id = 'chat-media'
     and (storage.foldername(name))[1] = (select auth.uid())::text
   );
+
+-- 9. Server identity (singleton row id = 1: name, icon, cover banner)
+create table if not exists public.server_settings (
+  id integer primary key default 1 check (id = 1),
+  name text not null default '[NERV]' check (char_length(btrim(name)) between 1 and 32),
+  avatar_url text,
+  banner_url text
+);
+
+insert into public.server_settings (id, name)
+values (1, '[NERV]')
+on conflict (id) do nothing;
+
+alter table public.server_settings enable row level security;
+
+drop policy if exists "Authenticated users can view server settings" on public.server_settings;
+create policy "Authenticated users can view server settings"
+  on public.server_settings for select
+  to authenticated
+  using (true);
+
+drop policy if exists "Admins can insert server settings" on public.server_settings;
+create policy "Admins can insert server settings"
+  on public.server_settings for insert
+  to authenticated
+  with check (
+    exists (
+      select 1 from public.profiles p
+      where p.id = (select auth.uid()) and p.role = 'admin'
+    )
+  );
+
+drop policy if exists "Admins can update server settings" on public.server_settings;
+create policy "Admins can update server settings"
+  on public.server_settings for update
+  to authenticated
+  using (
+    exists (
+      select 1 from public.profiles p
+      where p.id = (select auth.uid()) and p.role = 'admin'
+    )
+  )
+  with check (
+    exists (
+      select 1 from public.profiles p
+      where p.id = (select auth.uid()) and p.role = 'admin'
+    )
+  );
+
+-- Realtime publication for server identity updates
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'server_settings'
+  ) then
+    alter publication supabase_realtime add table public.server_settings;
+  end if;
+end $$;

@@ -33,7 +33,7 @@ export function CreateChannelModal({
 
   const slug = slugifyChannelName(name);
   const uniqueCategories = Array.from(
-    new Set(["HANGOUT", "INTERESTS", ...categories])
+    new Set(["HANGOUT", "INTERESTS", defaultCategory, ...categories].filter(Boolean))
   );
 
   const handleSubmit = async (e: FormEvent) => {

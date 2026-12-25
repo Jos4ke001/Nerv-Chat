@@ -23,6 +23,7 @@ interface RoomInfoSheetProps {
   onClose: () => void;
   channelName: string | null;
   channelTopic: string | null;
+  serverBannerUrl?: string | null;
   onlineMembers: Profile[];
   offlineMembers: Profile[];
   currentUserId: string;
@@ -44,6 +45,7 @@ export function RoomInfoSheet({
   onClose,
   channelName,
   channelTopic,
+  serverBannerUrl,
   onlineMembers,
   offlineMembers,
   currentUserId,
@@ -265,7 +267,15 @@ export function RoomInfoSheet({
           className="relative h-28 shrink-0 overflow-hidden"
           style={{ background: getCoverGradient("#0A84FF") }}
         >
-          <div className="absolute inset-0 bg-gradient-to-t from-panel via-transparent to-black/10" />
+          {serverBannerUrl && (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img
+              src={serverBannerUrl}
+              alt="Server cover banner"
+              className="absolute inset-0 h-full w-full object-cover"
+            />
+          )}
+          <div className="absolute inset-0 bg-gradient-to-t from-panel via-transparent to-black/20" />
           <button
             type="button"
             onClick={onClose}
