@@ -224,6 +224,20 @@ function ParticipantChip({
 }) {
   const isSpeaking = useIsSpeaking(participant);
   const name = participant.name?.trim() || participant.identity;
+  let profile: { avatar_url?: unknown; avatar_color?: unknown } = {};
+
+  try {
+    profile = JSON.parse(participant.metadata ?? "{}");
+  } catch {
+    // Keep voice presence usable if participant metadata is absent or invalid.
+  }
+
+  const avatarUrl =
+    typeof profile.avatar_url === "string" ? profile.avatar_url : null;
+  const avatarColor =
+    typeof profile.avatar_color === "string"
+      ? profile.avatar_color
+      : colorForIdentity(participant.identity);
 
   return (
     <div className="flex shrink-0 items-center gap-1.5" title={name}>
@@ -234,7 +248,8 @@ function ParticipantChip({
       >
         <Avatar
           name={name}
-          color={colorForIdentity(participant.identity)}
+          color={avatarColor}
+          src={avatarUrl}
           size="xs"
         />
       </span>

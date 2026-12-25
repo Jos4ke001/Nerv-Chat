@@ -38,7 +38,7 @@ export async function POST(request: Request) {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("display_name, username")
+    .select("display_name, username, avatar_url, avatar_color")
     .eq("id", user.id)
     .maybeSingle();
 
@@ -60,6 +60,10 @@ export async function POST(request: Request) {
   const accessToken = new AccessToken(apiKey, apiSecret, {
     identity: user.id,
     name: displayName,
+    metadata: JSON.stringify({
+      avatar_url: profile?.avatar_url ?? null,
+      avatar_color: profile?.avatar_color ?? null,
+    }),
   });
   accessToken.addGrant({ roomJoin: true, room: channel.id });
 
