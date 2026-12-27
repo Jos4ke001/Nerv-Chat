@@ -1,4 +1,4 @@
-# NERV02 — Real-Time Chat, Voice & Social Feed Progressive Web App
+# Fugitive — Real-Time Chat, Voice & Social Feed Progressive Web App
 
 **Live Demo:** [hearth-chat-eight.vercel.app](https://vercel.app)
 
