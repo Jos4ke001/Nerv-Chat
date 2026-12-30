@@ -10,7 +10,7 @@ Fugitive;NERV02 is a full-stack, cross-platform Progressive Web App (PWA) design
 
 ### Real-Time Chat & Media Sharing
 * **Floating Panel UI (Dark & Warm Light Mode):** Responsive desktop and mobile layout featuring frosted-glass headers, `rounded-2xl` floating panels, and a persistent Light/Dark theme switcher.
-* **50 MB Chat Media Pipeline:** Drag-and-drop, clipboard-paste, or upload images, animated GIFs, and inline HTML5 videos (MP4, WebM, MOV) rendered borderless inside chat bubbles via Supabase Storage.
+* **20 MB Chat Media Pipeline:** Drag-and-drop, clipboard-paste, or upload images, animated GIFs, and inline HTML5 videos (MP4, WebM, MOV) rendered borderless inside chat bubbles via Supabase Storage, with client-side WebP compression for static images.
 * **Interactive Messaging:** Real-time typing indicators, unread badges, date dividers, inline message editing/deletion, and live emoji tapback reactions (`message_reactions`).
 
 ### Dedicated Social Feed & Ranking Algorithm
@@ -44,7 +44,7 @@ Fugitive;NERV02 is a full-stack, cross-platform Progressive Web App (PWA) design
 ## Architecture & Engineering Highlights
 
 * **Database Security (RLS):** Engineered PostgreSQL Row-Level Security policies across 8+ relational tables (`profiles`, `channels`, `messages`, `message_reactions`, `server_settings`, `feed_posts`, `feed_likes`, `feed_comments`) using non-recursive `SECURITY DEFINER` helper functions.
-* **Tiered Storage Validation:** Enforced client- and bucket-level MIME filtering and size caps (50 MB for chat attachments; 15 MB image-only for Feed posts) with PostgREST schema cache synchronization.
+* **Tiered Storage Validation:** Enforced client- and bucket-level MIME filtering and size caps (20 MB for chat attachments and wallpapers; 15 MB image-only for Feed posts; 7 MB GIF / 6 MB static image for profile & server branding) with PostgREST schema cache synchronization.
 * **Collaborator Workflow:** Built using Git feature branches, pull requests, rebase conflict resolution, and automated Vercel production builds.
 
 ---
@@ -53,7 +53,7 @@ Fugitive;NERV02 is a full-stack, cross-platform Progressive Web App (PWA) design
 
 1. **Clone the repository:**
    ```bash
-   git clone https://github.com
+   git clone https://github.com/Jos4ke001/Nerv-Chat.git
    cd Nerv-Chat
    ```
 

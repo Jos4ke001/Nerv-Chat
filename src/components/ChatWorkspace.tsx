@@ -406,6 +406,9 @@ export function ChatWorkspace({
   const [showInstallTip, setShowInstallTip] = useState(false);
   const [inviteCopied, setInviteCopied] = useState(false);
   const [showJumpButton, setShowJumpButton] = useState(false);
+  const [screenShareHost, setScreenShareHost] = useState<HTMLDivElement | null>(
+    null
+  );
   const [installPrompt, setInstallPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
   const isStandalone = useSyncExternalStore(
@@ -1187,7 +1190,7 @@ export function ChatWorkspace({
       globalChannelRef.current = null;
       supabase.removeChannel(globalChannel);
     };
-  }, [supabase, profile.id, onProfileUpdated, scrollToBottom]);
+  }, [supabase, profile.id, onProfileUpdated, onSignOut, scrollToBottom]);
 
   // Sync active voice channel presence whenever the user joins/leaves/updates profile
   useEffect(() => {
@@ -1610,11 +1613,19 @@ export function ChatWorkspace({
   // Admin: update server name, icon, and cover banner
   const removeServerMediaObject = (url: string | null | undefined) => {
     if (!url) return;
-    const marker = `/object/public/chat-media/${profile.id}/server/`;
+    const marker = "/object/public/chat-media/";
     const index = url.indexOf(marker);
     if (index === -1) return;
-    const path = url.slice(index + marker.length);
-    if (path) void supabase.storage.from("chat-media").remove([path]);
+    const rawPath = url.slice(index + marker.length).split("?")[0];
+    let path = rawPath;
+    try {
+      path = decodeURIComponent(rawPath);
+    } catch {
+      // Keep rawPath if URI decoding fails
+    }
+    if (path && path.startsWith(`${profile.id}/server/`)) {
+      void supabase.storage.from("chat-media").remove([path]);
+    }
   };
 
   const handleSaveServerSettings = async (updates: {
@@ -2015,11 +2026,19 @@ export function ChatWorkspace({
 
   const removeWallpaperObject = (url: string | null | undefined) => {
     if (!url) return;
-    const marker = `/object/public/chat-media/${profile.id}/wallpaper/`;
+    const marker = "/object/public/chat-media/";
     const index = url.indexOf(marker);
     if (index === -1) return;
-    const path = url.slice(index + marker.length);
-    if (path) void supabase.storage.from("chat-media").remove([path]);
+    const rawPath = url.slice(index + marker.length).split("?")[0];
+    let path = rawPath;
+    try {
+      path = decodeURIComponent(rawPath);
+    } catch {
+      // Keep rawPath if URI decoding fails
+    }
+    if (path && path.startsWith(`${profile.id}/wallpaper/`)) {
+      void supabase.storage.from("chat-media").remove([path]);
+    }
   };
 
   const handleWallpaperUpload = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -3199,6 +3218,7 @@ export function ChatWorkspace({
           channelId={activeVoiceChannel.id}
           channelName={activeVoiceChannel.name}
           profiles={profiles}
+          screenShareHostEl={screenShareHost}
           onLeave={() => setActiveVoiceChannelId(null)}
         />
       )}
@@ -3299,7 +3319,7 @@ export function ChatWorkspace({
                   Drop media to send
                 </p>
                 <p className="mt-1 text-xs text-secondary">
-                  JPEG, PNG, GIF, WebP, MP4, WebM, or MOV • Max 50 MB
+                  JPEG, PNG, GIF, WebP, MP4, WebM, or MOV • Max 20 MB
                 </p>
               </div>
             </div>
@@ -3455,7 +3475,7 @@ export function ChatWorkspace({
                         </button>
                       )}
                       <p className="mt-1 text-[10px] text-faint">
-                        JPEG, PNG, GIF, or WebP • Max 50 MB
+                        JPEG, PNG, GIF, or WebP • Max 20 MB
                       </p>
                     </div>
 
@@ -4298,7 +4318,7 @@ export function ChatWorkspace({
                 type="button"
                 disabled={!activeChannel || sending || uploadingMedia}
                 onClick={() => fileInputRef.current?.click()}
-                title="Attach image, GIF, or video (max 50 MB)"
+                title="Attach image, GIF, or video (max 20 MB)"
                 aria-label="Attach image, GIF, or video"
                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-secondary transition hover:bg-hover-strong hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
               >
@@ -4370,6 +4390,11 @@ export function ChatWorkspace({
             onSharePostToChannel={handleShareFeedPostToChannel}
           />
         </div>
+        {/* Screen Share Theater Overlay Host */}
+        <div
+          ref={setScreenShareHost}
+          className="pointer-events-none absolute inset-0 z-30"
+        />
       </main>
 
       {/* iMessage-style Room Info & Members Sheet */}

@@ -71,6 +71,7 @@ create table if not exists public.messages (
   attachment_type text check (attachment_type in ('image', 'video', 'feed_post')),
   feed_post_id uuid,
   feed_post_snapshot jsonb,
+  reply_to_id uuid references public.messages (id) on delete set null,
   created_at timestamptz not null default now(),
   updated_at timestamptz,
   constraint messages_content_or_attachment_check check (
@@ -89,6 +90,24 @@ alter table public.messages
   add column if not exists attachment_url text,
   add column if not exists attachment_type text
   check (attachment_type in ('image', 'video', 'feed_post'));
+
+-- 3b-ii. Message reply reference — safe to re-run on existing databases
+alter table public.messages
+  add column if not exists reply_to_id uuid;
+
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_constraint
+    where conrelid = 'public.messages'::regclass
+      and conname = 'messages_reply_to_id_fkey'
+  ) then
+    alter table public.messages
+      add constraint messages_reply_to_id_fkey
+      foreign key (reply_to_id) references public.messages (id) on delete set null;
+  end if;
+end $$;
 
 -- Ensure existing databases allow empty content when an attachment is present
 do $$
@@ -140,6 +159,10 @@ create index if not exists messages_channel_created_at_idx
 create index if not exists messages_user_id_idx
   on public.messages (user_id);
 
+create index if not exists messages_reply_to_id_idx
+  on public.messages (reply_to_id)
+  where reply_to_id is not null;
+
 -- 3c. Emoji tapback reactions
 create table if not exists public.message_reactions (
   id uuid primary key default gen_random_uuid(),
@@ -156,7 +179,26 @@ create index if not exists message_reactions_message_id_idx
 -- Include all old columns in Realtime DELETE payloads
 alter table public.message_reactions replica identity full;
 
--- 4. Enable Row Level Security (RLS)
+-- 4. Helper for non-recursive admin RLS checks (SECURITY DEFINER)
+create or replace function public.is_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.profiles
+    where id = (select auth.uid())
+      and role = 'admin'
+  );
+$$;
+
+revoke execute on function public.is_admin() from public, anon;
+grant execute on function public.is_admin() to authenticated;
+
+-- 4b. Enable Row Level Security (RLS)
 alter table public.profiles enable row level security;
 alter table public.channels enable row level security;
 alter table public.messages enable row level security;
@@ -186,18 +228,8 @@ drop policy if exists "Admins can update any profile" on public.profiles;
 create policy "Admins can update any profile"
   on public.profiles for update
   to authenticated
-  using (
-    exists (
-      select 1 from public.profiles p
-      where p.id = (select auth.uid()) and p.role = 'admin'
-    )
-  )
-  with check (
-    exists (
-      select 1 from public.profiles p
-      where p.id = (select auth.uid()) and p.role = 'admin'
-    )
-  );
+  using (public.is_admin())
+  with check (public.is_admin());
 
 drop policy if exists "Admins can delete member profiles" on public.profiles;
 create policy "Admins can delete member profiles"
@@ -205,10 +237,7 @@ create policy "Admins can delete member profiles"
   to authenticated
   using (
     (select auth.uid()) <> id
-    and exists (
-      select 1 from public.profiles p
-      where p.id = (select auth.uid()) and p.role = 'admin'
-    )
+    and public.is_admin()
   );
 
 -- Channels policies
@@ -234,29 +263,14 @@ drop policy if exists "Admins can update channels" on public.channels;
 create policy "Admins can update channels"
   on public.channels for update
   to authenticated
-  using (
-    exists (
-      select 1 from public.profiles p
-      where p.id = (select auth.uid()) and p.role = 'admin'
-    )
-  )
-  with check (
-    exists (
-      select 1 from public.profiles p
-      where p.id = (select auth.uid()) and p.role = 'admin'
-    )
-  );
+  using (public.is_admin())
+  with check (public.is_admin());
 
 drop policy if exists "Admins can delete channels" on public.channels;
 create policy "Admins can delete channels"
   on public.channels for delete
   to authenticated
-  using (
-    exists (
-      select 1 from public.profiles p
-      where p.id = (select auth.uid()) and p.role = 'admin'
-    )
-  );
+  using (public.is_admin());
 
 -- Messages policies
 drop policy if exists "Authenticated users can view messages" on public.messages;
@@ -279,10 +293,11 @@ create policy "Users can edit own messages"
   with check ((select auth.uid()) = user_id);
 
 drop policy if exists "Users can delete own messages" on public.messages;
-create policy "Users can delete own messages"
+drop policy if exists "Authors and admins can delete messages" on public.messages;
+create policy "Authors and admins can delete messages"
   on public.messages for delete
   to authenticated
-  using ((select auth.uid()) = user_id);
+  using ((select auth.uid()) = user_id or public.is_admin());
 
 -- Message reactions policies
 drop policy if exists "Authenticated users can view reactions" on public.message_reactions;
@@ -415,13 +430,13 @@ begin
   end if;
 end $$;
 
--- 8. Supabase Storage bucket for chat media (50 MB max, images/GIFs/videos only)
+-- 8. Supabase Storage bucket for chat media (20 MB max to protect free tier, images/GIFs/videos only)
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
   'chat-media',
   'chat-media',
   true,
-  52428800,
+  20971520,
   array[
     'image/jpeg',
     'image/png',
@@ -434,7 +449,7 @@ values (
 )
 on conflict (id) do update set
   public = true,
-  file_size_limit = 52428800,
+  file_size_limit = 20971520,
   allowed_mime_types = array[
     'image/jpeg',
     'image/png',
@@ -493,29 +508,14 @@ drop policy if exists "Admins can insert server settings" on public.server_setti
 create policy "Admins can insert server settings"
   on public.server_settings for insert
   to authenticated
-  with check (
-    exists (
-      select 1 from public.profiles p
-      where p.id = (select auth.uid()) and p.role = 'admin'
-    )
-  );
+  with check (public.is_admin());
 
 drop policy if exists "Admins can update server settings" on public.server_settings;
 create policy "Admins can update server settings"
   on public.server_settings for update
   to authenticated
-  using (
-    exists (
-      select 1 from public.profiles p
-      where p.id = (select auth.uid()) and p.role = 'admin'
-    )
-  )
-  with check (
-    exists (
-      select 1 from public.profiles p
-      where p.id = (select auth.uid()) and p.role = 'admin'
-    )
-  );
+  using (public.is_admin())
+  with check (public.is_admin());
 
 -- Realtime publication for server identity updates
 do $$
@@ -711,10 +711,7 @@ create policy "Authors and admins can delete feed posts"
   to authenticated
   using (
     (select auth.uid()) = user_id
-    or exists (
-      select 1 from public.profiles p
-      where p.id = (select auth.uid()) and p.role = 'admin'
-    )
+    or public.is_admin()
   );
 
 -- feed_likes policies (one like per user per post)
@@ -755,10 +752,7 @@ create policy "Comment authors and admins can delete feed comments"
   to authenticated
   using (
     (select auth.uid()) = user_id
-    or exists (
-      select 1 from public.profiles p
-      where p.id = (select auth.uid()) and p.role = 'admin'
-    )
+    or public.is_admin()
   );
 
 -- Realtime for live feed posts, likes, and comments
