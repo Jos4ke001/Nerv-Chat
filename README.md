@@ -1,8 +1,8 @@
-# NERV02 — Real-Time Chat, Voice & Social Feed Progressive Web App
+# Fugitive — Real-Time Chat, Voice & Social Feed Progressive Web App
 
-**Live Demo:** [hearth-chat-eight.vercel.app](https://vercel.app)
+**Live Demo:** [hearth-chat-eight.vercel.app](https://hearth-chat-eight.vercel.app)
 
-NERV02 is a full-stack, cross-platform Progressive Web App (PWA) designed for private communities and friend groups. Built with an iMessage-inspired floating panel interface (supporting both Dark Mode and warm Light Mode), it combines real-time messaging, 50 MB media sharing, low-latency WebRTC voice channels, a ranked Social Feed, and "no-Nitro" profile customization.
+Fugitive;NERV02 is a full-stack, cross-platform Progressive Web App (PWA) designed for private communities and friend groups. Built with an iMessage-inspired floating panel interface (supporting both Dark Mode and warm Light Mode), it combines real-time messaging, 20 MB media sharing (with client-side WebP compression), low-latency WebRTC voice channels, a ranked Social Feed, and "no-Nitro" profile customization.
 
 ---
 
@@ -10,7 +10,7 @@ NERV02 is a full-stack, cross-platform Progressive Web App (PWA) designed for pr
 
 ### Real-Time Chat & Media Sharing
 * **Floating Panel UI (Dark & Warm Light Mode):** Responsive desktop and mobile layout featuring frosted-glass headers, `rounded-2xl` floating panels, and a persistent Light/Dark theme switcher.
-* **50 MB Chat Media Pipeline:** Drag-and-drop, clipboard-paste, or upload images, animated GIFs, and inline HTML5 videos (MP4, WebM, MOV) rendered borderless inside chat bubbles via Supabase Storage.
+* **20 MB Chat Media Pipeline:** Drag-and-drop, clipboard-paste, or upload images, animated GIFs, and inline HTML5 videos (MP4, WebM, MOV) rendered borderless inside chat bubbles via Supabase Storage, with client-side WebP compression for static images.
 * **Interactive Messaging:** Real-time typing indicators, unread badges, date dividers, inline message editing/deletion, and live emoji tapback reactions (`message_reactions`).
 
 ### Dedicated Social Feed & Ranking Algorithm
@@ -44,7 +44,7 @@ NERV02 is a full-stack, cross-platform Progressive Web App (PWA) designed for pr
 ## Architecture & Engineering Highlights
 
 * **Database Security (RLS):** Engineered PostgreSQL Row-Level Security policies across 8+ relational tables (`profiles`, `channels`, `messages`, `message_reactions`, `server_settings`, `feed_posts`, `feed_likes`, `feed_comments`) using non-recursive `SECURITY DEFINER` helper functions.
-* **Tiered Storage Validation:** Enforced client- and bucket-level MIME filtering and size caps (50 MB for chat attachments; 15 MB image-only for Feed posts) with PostgREST schema cache synchronization.
+* **Tiered Storage Validation:** Enforced client- and bucket-level MIME filtering and size caps (20 MB for chat attachments and wallpapers; 15 MB image-only for Feed posts; 7 MB GIF / 6 MB static image for profile & server branding) with PostgREST schema cache synchronization.
 * **Collaborator Workflow:** Built using Git feature branches, pull requests, rebase conflict resolution, and automated Vercel production builds.
 
 ---
@@ -53,7 +53,7 @@ NERV02 is a full-stack, cross-platform Progressive Web App (PWA) designed for pr
 
 1. **Clone the repository:**
    ```bash
-   git clone https://github.com
+   git clone https://github.com/Jos4ke001/Nerv-Chat.git
    cd Nerv-Chat
    ```
 
