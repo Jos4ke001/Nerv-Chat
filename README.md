@@ -1,6 +1,6 @@
 # Fugitive — Real-Time Chat, Voice & Social Feed Progressive Web App
 
-**Live Demo:** [hearth-chat-eight.vercel.app](https://vercel.app)
+
 
 Fugitive;NERV02 is a full-stack, cross-platform Progressive Web App (PWA) designed for private communities and friend groups. Built with an iMessage-inspired floating panel interface (supporting both Dark Mode and warm Light Mode), it combines real-time messaging, 50 MB media sharing, low-latency WebRTC voice channels, a ranked Social Feed, and "no-Nitro" profile customization.
 
