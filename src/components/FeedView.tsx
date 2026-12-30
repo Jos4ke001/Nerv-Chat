@@ -600,7 +600,13 @@ export function FeedView({
       const marker = "/object/public/chat-media/";
       const index = url.indexOf(marker);
       if (index === -1) return;
-      const path = url.slice(index + marker.length);
+      const rawPath = url.slice(index + marker.length).split("?")[0];
+      let path = rawPath;
+      try {
+        path = decodeURIComponent(rawPath);
+      } catch {
+        // Keep rawPath if URI decoding fails
+      }
       if (path) void supabase.storage.from("chat-media").remove([path]);
     },
     [supabase]
